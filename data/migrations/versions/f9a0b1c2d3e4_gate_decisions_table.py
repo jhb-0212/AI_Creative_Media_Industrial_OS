@@ -35,9 +35,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from packages.shared.db_grants import PROJECT_PLANNING, converge_statements
 from packages.shared.db_roles import domain_role
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.rls import tenant_scope_predicate
 from packages.shared.status_constraint import status_check
-from packages.shared.enums import NoLifecycleStatus
 
 revision: str = "f9a0b1c2d3e4"
 down_revision: str | Sequence[str] | None = "e8f9a0b1c2d3"

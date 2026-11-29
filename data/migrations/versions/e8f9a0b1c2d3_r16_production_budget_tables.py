@@ -30,9 +30,9 @@ from alembic import op
 
 from packages.shared.db_grants import PROJECT_PLANNING, converge_statements
 from packages.shared.db_roles import domain_role
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.rls import tenant_scope_predicate
 from packages.shared.status_constraint import status_check
-from packages.shared.enums import NoLifecycleStatus
 from services.budget_quota.domain.enums import ShotBudgetRequestStatus
 from services.production_planning.domain.enums import (
     GenerationTaskStatus,
