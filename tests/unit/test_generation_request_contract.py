@@ -25,7 +25,7 @@ _VALID_BODY = {
     "production_route_ref": "route-1",
     "model_adapter_ref": "adapter-1",
     "constraint_snapshot_id": "snap-1",
-    "budget_ref": "budget-1",
+    "budget_ref": "shot-budget:budget-1",
     "prompt_ref": "inline:prompt-1",
 }
 
