@@ -38,6 +38,7 @@ from unicodedata import normalize as unicode_normalize
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.generation_template import TEMPLATE_VERSION, render_prompt
 from packages.shared.size_policy import (
     SIZE_POLICY_ID,
@@ -45,7 +46,6 @@ from packages.shared.size_policy import (
     aspect_matches,
     resolve_size,
 )
-from services.project_planning.domain.enums import NoLifecycleStatus
 
 DERIVATION_VERSION = "afs-derive-v1"
 SPEC_SCHEMA_VERSION = 1

@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from packages.shared.lifecycle import Lifecycle, Transition
-from services.project_planning.domain.enums import QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 
 QC_TASK_PROCESS_ACTION = "QC.TASK.PROCESS"
 QC_TASK_ENQUEUE_ACTION = "QC.TASK.ENQUEUE"

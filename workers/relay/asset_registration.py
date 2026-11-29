@@ -53,14 +53,14 @@ from services.asset_service.repository.sqlalchemy_receipt_repo import (
     SqlAlchemyAssetRegistrationReceiptRepository,
 )
 from services.asset_service.service.asset_service import AssetService
+from services.production_planning.domain.enums import (
+    ArtifactManifestStatus,
+    GenerationTaskStatus,
+)
 from services.production_planning.repository.sqlalchemy_repos import (
     SqlAlchemyGenerationTaskRepository,
 )
 from services.production_planning.service.generation_service import GenerationService
-from services.project_planning.domain.enums import (
-    ArtifactManifestStatus,
-    GenerationTaskStatus,
-)
 from services.project_planning.repository.sqlalchemy_outbox_writer import (
     SqlAlchemyOutboxWriter,
 )

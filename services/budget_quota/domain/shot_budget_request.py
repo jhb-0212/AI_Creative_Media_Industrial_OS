@@ -18,8 +18,8 @@ from typing import Any
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import ShotBudgetRequestStatus
-from services.project_planning.domain.state_machine import SHOT_BUDGET_REQUEST_LIFECYCLE
+from services.budget_quota.domain.enums import ShotBudgetRequestStatus
+from services.budget_quota.domain.state_machine import SHOT_BUDGET_REQUEST_LIFECYCLE
 
 _OWNER_MODULE = "budget-quota"
 

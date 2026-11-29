@@ -26,6 +26,7 @@ from uuid import UUID
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.outbox_writer import OutboxWriter
 from packages.shared.port_errors import DuplicateEntityError, ReferentialIntegrityError
+from packages.shared.transition import advance_status
 from services.project_planning.domain.enums import ShotSpecStatus
 from services.project_planning.domain.shot_spec import (
     ShotSpec,
@@ -40,7 +41,6 @@ from services.project_planning.repository.shot_planning_repositories import (
     ShotRevisionRepository,
     ShotSpecRepository,
 )
-from services.project_planning.service.transition import advance_status
 
 
 class ShotSpecService:

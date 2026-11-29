@@ -17,9 +17,9 @@
 | 正文类目 | 文件 | 字节 | SHA-256 | 对应章节 |
 |---|---|---|---|---|
 | ① 对象 Schema | `contracts/schemas/object_schemas.schema.json` | 321662 | `16b45dfb86e38c79548866b52f08d0592fbfa5397b508dba6f29ff9f32b6e087` | 8.x 对象契约 / C.3 数据契约 |
-| ② OpenAPI 草案 | `contracts/openapi/openapi.draft.yaml` | 145972 | `41b497536be4ff40eeaceaa03744e7ced517898a80bfb19e5d9532d08370154b` | 31.6（由 Action Registry 派生） |
+| ② OpenAPI 草案 | `contracts/openapi/openapi.draft.yaml` | 146042 | `2a728f64f3316beedfaf8a9b59ea27d3f37a05b5a2f5db785d198ef39b32eea1` | 31.6（由 Action Registry 派生） |
 | ③ 状态机 | `contracts/state_machines/state_machines.yaml` | 68503 | `947372930811f91071475655b09f306920f52e0f5e4758d32c902482de29d1e6` | 31.5 / 8.6 / 32.6 / 33.3 / 34.7 |
-| ④ Action Registry | `contracts/action_registry/action_registry.yaml` | 58935 | `3c4cb3310020477f66fcf503f2d66f55fc0c1dc21b1c30e6cce0ce9fe5c62271` | 31.6 唯一注册表 |
+| ④ Action Registry | `contracts/action_registry/action_registry.yaml` | 59114 | `8fb8c8c682842efa8cb6e1d567e0e25fe0d5c08be9c541b568b693394b941fc2` | 31.6 唯一注册表 |
 | ⑤ 权限矩阵 | `contracts/permission/permission_matrix.yaml` | 4109 | `e2a33d3de18495da985c5cb372b1e208e57ac01a6d2837629ce4fe88fd800693` | C.5 / 31.6 |
 | ⑥ 预算与成本口径 | `contracts/budget/budget_caliber.yaml` | 2511 | `29e1d7d470f115ff41b07daaebfb198ccea9246316a2dd4b43a28b52596a0aef` | C.2 / 34.6 |
 | ⑦ 指标字典 | `contracts/metrics/metric_dictionary.yaml` | 7567 | `fb909bccf1da14c74efaad77d77cf73d86c34126b41052def1d0185e4ea4f8cb` | 31.10 / 34.13 |

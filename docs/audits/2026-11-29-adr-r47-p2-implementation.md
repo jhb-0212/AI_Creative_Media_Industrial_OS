@@ -71,3 +71,12 @@
 - **历史内联任务的 CHECK 用 `NOT VALID`**：升级库的历史行不被追溯判定；新行仍受约束。
   数据清理后可 `VALIDATE CONSTRAINT` 收紧，属后续运维动作。
 - **DRAFT 试生成仍不支持**（Owner 裁决 A-2 的「现阶段」边界未变）。
+
+## 7. 后续补证（2026-11-29，P2 合并后）
+
+- 新增 `tests/integration/test_generation_spec_isolation_pg.py`：用真实域角色
+  `production_planning_role` 证明（a）切到租户 A/B 的会话互相读不到对方规格；
+  （b）UPDATE / DELETE 在 ACL 层被拒（42501），不是靠应用层自觉；
+  （c）带外部 `tenant_id` 的 INSERT 被 RLS 的 `WITH CHECK` 拒绝。
+  这补上了 §6 第一条「仅静态矩阵声明」的活库缺口；结构性约束仍由
+  `test_generation_spec_pg.py` 覆盖。

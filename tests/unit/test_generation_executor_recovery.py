@@ -25,7 +25,7 @@ from adapters.storage.ports import (
 from packages.errors.error_codes import DomainError
 from packages.shared.storage_locator import build_locator
 from services.production_planning.domain.artifact_manifest import ArtifactManifest
-from services.project_planning.domain.enums import ArtifactManifestStatus
+from services.production_planning.domain.enums import ArtifactManifestStatus
 from workers.generation.executor import (
     GeneratedArtifact,
     PreparedIntent,

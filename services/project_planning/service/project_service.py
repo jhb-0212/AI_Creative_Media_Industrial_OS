@@ -18,13 +18,13 @@ from uuid import UUID
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.outbox_writer import OutboxWriter
 from packages.shared.port_errors import DuplicateEntityError, ReferentialIntegrityError
+from packages.shared.transition import advance_status
 from services.project_planning.domain.enums import ProjectStatus, ProjectTier
 from services.project_planning.domain.project import Project
 from services.project_planning.domain.state_machine import (
     PROJECT_STATUS_CHANGE_ACTION,
 )
 from services.project_planning.repository.project_repo import ProjectRepository
-from services.project_planning.service.transition import advance_status
 
 
 class ProjectService:

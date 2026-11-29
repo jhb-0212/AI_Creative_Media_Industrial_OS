@@ -253,7 +253,9 @@ actions:
     scope: 'project/shot/delivery'
     risk_level: 'CRITICAL'
     token_required: true
-    allowed_principals: '对应 Gate 授权人类职责主体'
+    allowed_principals: '导演/制片/内部 QC/权利职责'
+    allowed_roles: ['导演', '制片', '内部 QC', '权利职责']
+    approval_note: '对应 Gate 授权人类职责主体；allowed_roles 是机器可执行的角色键。'
     approval_requirement: '强制角色分离、证据与审批记录。'
     audit_event: 'PRODUCTION_GATE_APPROVED'
     negative_test_id: 'ACT-GATE-NEG-001'

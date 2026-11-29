@@ -25,6 +25,8 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
+from prometheus_client import start_http_server
+
 from adapters.storage.local_fs import LocalFsObjectStorage
 from packages.shared.config import get_process_settings
 from packages.shared.database import (
@@ -226,6 +228,10 @@ async def _main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     settings = get_process_settings("qc")
     setup_logging(settings.log_level)
+    # 常驻 QC 才开指标端口；--once/--sweep 是一次性命令，不占端口。
+    if not (args.once or args.sweep) and settings.qc_metrics_port > 0:
+        start_http_server(settings.qc_metrics_port, addr="127.0.0.1")
+        logger.info("qc_metrics_started", port=settings.qc_metrics_port)
     engine = create_qc_governance_engine()
     sessionmaker = create_sessionmaker(engine)
     scheduler_engine = create_qc_scheduler_engine()

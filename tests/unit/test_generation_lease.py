@@ -17,9 +17,9 @@ import pytest
 from packages.errors.error_codes import DomainError
 from packages.shared.in_memory import InMemoryOutboxWriter, InMemoryRepository
 from packages.shared.quality_profile import UNIFIED_HIGH_QUALITY
+from services.production_planning.domain.enums import GenerationTaskStatus
 from services.production_planning.domain.production_route import ProductionRoute
 from services.production_planning.service.generation_service import GenerationService
-from services.project_planning.domain.enums import GenerationTaskStatus
 
 _TENANT = uuid4()
 
@@ -233,7 +233,7 @@ async def test_t3_requires_waiting_state_for_success_receipt() -> None:
     task = await _requested(service)
     await service.claim(task_id=task.entity_id, worker_id="worker-1", lease_seconds=120)
 
-    from services.project_planning.domain.state_machine import (
+    from services.production_planning.domain.state_machine import (
         ASSET_REGISTRATION_COMPLETED_EVENT,
     )
 

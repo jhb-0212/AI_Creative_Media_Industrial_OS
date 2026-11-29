@@ -21,6 +21,7 @@ from uuid import UUID
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.lifecycle import ParentPrecondition
 from packages.shared.outbox_writer import OutboxWriter
+from packages.shared.transition import advance_status
 from services.project_planning.domain.enums import ReworkTaskStatus, ShotStatus
 from services.project_planning.domain.shot import Shot
 from services.project_planning.domain.state_machine import (
@@ -32,7 +33,6 @@ from services.project_planning.repository.shot_planning_repositories import (
     SceneRepository,
     ShotRepository,
 )
-from services.project_planning.service.transition import advance_status
 
 
 class ShotService:

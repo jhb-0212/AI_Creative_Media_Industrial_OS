@@ -1,0 +1,28 @@
+# 发布准入 Gate 目录（ADR-R49 §2）
+#
+# 这份文件回答的唯一问题：某个发布 profile 在「放行」之前，必须存在哪些
+# 已 APPROVED 的 GateDecision。它不定义 Gate 生命周期状态表——Gate 的状态是
+# 由 qc_governance.gate_decisions 的**最新一条不可变决策**投影出来的，避免
+# 「决策表 + 可变实例表」两份事实源互相打架。
+#
+# 约束：
+# - 这里只允许出现 gate_key；新增/改名必须先改本文件并走 ADR 修订。
+# - profile 一旦被调用方使用，删除 required 项等于放宽发布准入，必须留痕。
+version: 1
+
+profiles:
+  # 正式交付：Gate4 + 画面锁定 + 权利证据 + 终检报告。
+  # 四个 key 来自 Action Registry 中 DELIVERY.MANIFEST.APPROVE 的
+  # approval_requirement（Gate4、PictureLock、权利证据、终检报告齐备）。
+  DELIVERY:
+    required:
+      - GATE4
+      - PICTURE_LOCK
+      - RIGHTS_EVIDENCE
+      - QC_FINAL_REPORT
+
+  # 内部试映：只要求 Gate4 与终检报告，不把权利证据当作内部放行条件。
+  INTERNAL_SCREENING:
+    required:
+      - GATE4
+      - QC_FINAL_REPORT

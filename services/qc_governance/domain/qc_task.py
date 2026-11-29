@@ -21,7 +21,7 @@ from uuid import UUID
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 from services.qc_governance.domain.state_machine import (
     QC_TASK_LIFECYCLE,
     QC_TASK_PROCESS_ACTION,

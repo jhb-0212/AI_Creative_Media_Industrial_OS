@@ -9,6 +9,10 @@
    解析路径（P1-01：#49 后 storage_ref 不再是字典，旧的 dict 路径解析必抛
    AttributeError，真实 QC 路径不可用）。
 
+检测项本身在 ``workers.qc.detectors`` 注册表中声明（名称/版本/实现分开），
+本模块只负责准入、开会话、执行注册表、汇总判定和写报告。新增检测项不再需要
+改动这里的判定逻辑。
+
 不做像素级/语义级质量判断——那需要模型网关与质量档案执行器，当前没有。
 检测结论通过 `AssetService.create_qc_report`（`QC.REPORT.CREATE` 的同一服务层）
 登记报告；没有报告就不允许终结 QC 任务，这条约束在领域层强制。
@@ -16,15 +20,13 @@
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from adapters.storage.ports import ObjectStoragePort, StorageError
+from adapters.storage.ports import ObjectStoragePort
 from packages.identity.principal import Principal
 from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
 from packages.shared.rls import set_organization_context, set_tenant_context
-from packages.shared.storage_locator import parse_locator
 from services.asset_service.domain.enums import AssetStatus
 from services.asset_service.repository.sqlalchemy_asset_repo import (
     SqlAlchemyAssetRepository,
@@ -33,9 +35,13 @@ from services.asset_service.repository.sqlalchemy_qc_repo import (
     SqlAlchemyQCReportRepository,
 )
 from services.asset_service.service.asset_service import AssetService
+from workers.qc.detectors import (
+    DEFAULT_DETECTORS,
+    DetectionContext,
+    Detector,
+    detector_versions,
+)
 from workers.qc.worker import QCInspection
-
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # 资产处于这两种状态时才能追加 QC 报告；其它状态说明它已进入下游流程，
 # 再补技术报告会与既成的审核结论冲突。
@@ -80,6 +86,7 @@ class AssetIntegrityInspector:
     asset_sessionmaker: Any
     storage: ObjectStoragePort
     detector_version: str = "asset-integrity-v1"
+    detectors: tuple[Detector, ...] = field(default=DEFAULT_DETECTORS)
 
     configured = True
 
@@ -105,14 +112,14 @@ class AssetIntegrityInspector:
             # 归属核验是**执行的准入条件**，不是一条检测项（见函数文档）。
             assert_asset_within_task_scope(task, asset)
 
-            findings = await self._check(task, asset)
+            findings = await self._run_detectors(task, asset)
             verdict: Literal["PASSED", "REJECTED"] = (
                 "PASSED" if all(f["passed"] for f in findings) else "REJECTED"
             )
             _asset, report = await service.create_qc_report(
                 asset_version_id=task.asset_version_id,
                 quality_profile_version=task.quality_profile_version,
-                detector_versions={"asset-integrity": self.detector_version},
+                detector_versions=detector_versions(self.detectors),
                 findings=findings,
                 principal=Principal(
                     subject_id="qc-worker",
@@ -127,69 +134,26 @@ class AssetIntegrityInspector:
                 [f"asset-sha256:{asset.sha256}"],
             )
 
-    async def _check(self, task: Any, asset: Any) -> list[dict[str, Any]]:
+    async def _run_detectors(self, task: Any, asset: Any) -> list[dict[str, Any]]:
+        """按注册表顺序执行检测器；单项异常必须变成失败结论，不能吞掉。
+
+        检测器抛异常意味着「这项检测没跑成」，不是「这项通过」。把异常记成
+        ``passed=False`` 才会阻止资产进入下游；静默跳过则会让报告少一项却仍
+        汇总为 PASSED。
+        """
+        context = DetectionContext(task=task, asset=asset, storage=self.storage)
         findings: list[dict[str, Any]] = []
-
-        # 走到这里归属必然一致（``inspect`` 已前置阻断）。保留这条不是为了判定，
-        # 而是让报告里留下「归属已核验」的事实——报告是 append-only 证据，
-        # 读报告的人无法从别处推断当时是否核验过。
-        findings.append(
-            {
-                "check": "project_scope",
-                "passed": True,
-                "expected": task.project_id,
-                "actual": asset.project_id,
-            }
-        )
-        sha_ok = bool(_SHA256_RE.fullmatch(asset.sha256 or ""))
-        findings.append(
-            {
-                "check": "sha256_format",
-                "passed": sha_ok,
-                "actual": asset.sha256,
-            }
-        )
-
-        # 内容可验证分两环，缺一不可：
-        #   ① 存储端口按定位符读回内容 —— 端口内部复核「内容 vs 定位符内嵌哈希」；
-        #   ② 定位符内嵌哈希 == 资产声明的 sha256 —— 否则「内容是真的、但挂错了
-        #      资产」，检测仪只证明产物存在却没证明它就是这项资产宣称的那份。
-        # 两环合起来才等于修复前 `digest == asset.sha256` 的判定，但路径解析、
-        # 越界、符号链接一律交给端口，检测器只做哈希比对这一件它能举证的事。
-        locator = asset.storage_ref
-        parsed, problem = parse_locator(locator)
-        if parsed is None:
-            findings.append(
-                {
-                    "check": "content_verifiable",
-                    "passed": False,
-                    "locator": locator,
-                    "reason": f"非法存储定位符: {problem}",
-                }
-            )
-            return findings
-        digest_matches = parsed.sha256 == (asset.sha256 or "").lower()
-        try:
-            content = await self.storage.get(locator)
-            findings.append(
-                {
-                    "check": "content_verifiable",
-                    "passed": digest_matches,
-                    "locator": locator,
-                    "size_bytes": len(content),
-                    "sha256_matches": digest_matches,
-                    "reason": "" if digest_matches else "定位符内嵌哈希与资产声明的 sha256 不符",
-                }
-            )
-        except StorageError as exc:
-            findings.append(
-                {
-                    "check": "content_verifiable",
-                    "passed": False,
-                    "locator": locator,
-                    "reason": f"{type(exc).__name__}: {exc}",
-                }
-            )
+        for detector in self.detectors:
+            try:
+                findings.extend(await detector.detect(context))
+            except Exception as exc:
+                findings.append(
+                    {
+                        "check": detector.name,
+                        "passed": False,
+                        "reason": f"detector-error: {type(exc).__name__}: {exc}",
+                    }
+                )
         return findings
 
 

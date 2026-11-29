@@ -18,7 +18,7 @@ import pytest
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.evidence_ports import ReportFacts
 from packages.shared.in_memory import InMemoryOutboxWriter, InMemoryRepository
-from services.project_planning.domain.enums import QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 from services.qc_governance.domain.qc_task import EnqueueOrigin
 from services.qc_governance.service.qc_task_service import QCTaskService
 

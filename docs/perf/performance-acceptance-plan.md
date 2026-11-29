@@ -72,15 +72,17 @@ OpenTelemetry、Prometheus 指标等基础设施，但**没有压测与故障演
 按「单实例基线 → 多实例扩展 → 故障注入」三阶段递进：
 
 ### 阶段 A：单实例基线
-- 目标：确认单进程在 pool_size=10/max_overflow=20 下的真实吞吐。
+- 目标：确认单进程在 pool_size=10/max_overflow=20、**6 个域池**下的真实吞吐。
 - 步骤：
   1. `docker compose up -d postgres redis migrate api`（本地/单机编排）；
-  2. 跑探针压测（验收口径 5 并发；另跑 20 并发观察排队行为）：
+  2. 先跑预算闸门，确认单副本 6×(10+20)=180 未超过 PG 300：
+     `python scripts/check_db_pool_budget.py --replicas 1 --max-connections 300`；
+  3. 跑探针压测（验收口径 5 并发；另跑 20 并发观察排队行为）：
      `python scripts/perf/load_test.py --probe-only --concurrency 5 --requests 300`；
-  3. 跑只读压测：`python scripts/perf/load_test.py --path /assets/{id} --token <token>`；
-  4. **跑写路径压测**（事务 + Outbox + 乐观锁的唯一证据来源）：
+  4. 跑只读压测：`python scripts/perf/load_test.py --path /assets/{id} --token <token>`；
+  5. **跑写路径压测**（事务 + Outbox + 乐观锁的唯一证据来源）：
      `python scripts/perf/load_test.py --write-path --project-id <perf-project> --token <token>`；
-  5. 记录 QPS / P50 / P95 / P99 / 错误率，对照上表阈值。
+  6. 记录 QPS / P50 / P95 / P99 / 错误率，对照上表阈值。
 
 - **写路径压测的两条硬前提**（2026-11-18 实测确认）：
   1. 必须把 `RATE_LIMIT_PER_MINUTE` 抬到远高于压测请求数，否则测出来的是
@@ -91,11 +93,20 @@ OpenTelemetry、Prometheus 指标等基础设施，但**没有压测与故障演
 
 ### 阶段 B：多实例扩展
 - 目标：验证 API 水平扩展后，连接池总量与 PostgreSQL `max_connections` 不互相
-  拖垮（单实例 pool=10 上限 30，N 实例时 `max_connections` 必须 ≥ N×30 + 余量）。
+  拖垮。**正确的容量模型是「副本数 × 6 个域池 × (pool_size + max_overflow)」**，
+  不是「副本数 × 单池上限」；单实例 pool=10 的上限是 180，不是 30。
+  以 PG `max_connections=300`、预留 30 为例：
+  - 1 副本、10/20：6×30×1 = 180，余量 90；
+  - 3 副本、10/20：6×30×3 = 540，**超限**（这正是旧公式漏掉的 6 倍）；
+  - 3 副本、5/10：6×15×3 = 270，余量 0（压测应使用这一档）。
 - 步骤：
-  1. `docker compose up --scale api=3`；
-  2. 重复阶段 A 压测，对比吞吐是否线性（近似）增长；
-  3. 观察 PG `max_connections` 与连接池排队，确认无连接耗尽。
+  1. 先算预算：
+     `python scripts/check_db_pool_budget.py --replicas 3 --pool-size 5 --max-overflow 10 --max-connections 300`；
+  2. `DB_POOL_SIZE=5 DB_MAX_OVERFLOW=10 docker compose up --scale api=3`；
+  3. 重复阶段 A 压测，对比吞吐是否线性（近似）增长；
+  4. 观察 PG `max_connections`、连接池排队与 `pg_stat_activity`，确认无连接耗尽；
+  5. 若 3 副本仍需 10/20，必须先引入 PgBouncer 或提高 `max_connections`，
+     不得依赖 `max_overflow` 的瞬时超卖。
 
 ### 阶段 C：故障注入
 - 目标：验证降级/熔断/重试在故障下不雪崩。

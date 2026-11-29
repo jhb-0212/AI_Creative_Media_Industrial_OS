@@ -37,14 +37,11 @@ from packages.shared.metrics import (
     QC_LEASE_EXPIRED_TOTAL,
 )
 from packages.shared.port_errors import DuplicateEntityError
-from services.project_planning.domain.enums import (
-    GenerationTaskStatus,
-    QCTaskStatus,
-)
-from services.project_planning.service.transition import (
+from packages.shared.transition import (
     advance_status,
     save_versioned_entity,
 )
+from services.qc_governance.domain.enums import QCTaskStatus
 from services.qc_governance.domain.qc_task import EnqueueOrigin, QCTask
 from services.qc_governance.domain.state_machine import (
     QC_TASK_PROCESS_ACTION,
@@ -182,7 +179,7 @@ class QCTaskService:
         待检项通过 QC —— 比漏检更糟的假绿。
         """
         origin = EnqueueOrigin(source="MANUAL", operator_id=operator_id, reason=reason)
-        if facts.status != GenerationTaskStatus.SUCCEEDED.value:
+        if facts.status != "SUCCEEDED":  # 生成任务终态契约值；跨域只读端口不 import 生产域枚举
             raise DomainError(
                 ErrorRegistry.STATE_TRANSITION_DENIED,
                 detail=(

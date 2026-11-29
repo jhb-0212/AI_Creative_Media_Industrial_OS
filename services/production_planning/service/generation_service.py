@@ -23,20 +23,19 @@ from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.event_payloads import stamp_event_payload
 from packages.shared.quality_profile import require_quality_profile
 from packages.shared.storage_locator import parse_locator, validate_locator_or_raise
+from packages.shared.transition import advance_status, save_versioned_entity
 from services.production_planning.domain.artifact_manifest import ArtifactManifest
-from services.production_planning.domain.generation_spec import GenerationSpec, derive_spec
-from services.production_planning.domain.generation_task import GenerationTask
-from services.project_planning.domain.enums import (
+from services.production_planning.domain.enums import (
     ArtifactManifestStatus,
     GenerationTaskStatus,
-    ShotSpecStatus,
 )
-from services.project_planning.domain.state_machine import (
+from services.production_planning.domain.generation_spec import GenerationSpec, derive_spec
+from services.production_planning.domain.generation_task import GenerationTask
+from services.production_planning.domain.state_machine import (
     ASSET_REGISTRATION_COMPLETED_EVENT,
     ASSET_REGISTRATION_REJECTED_EVENT,
     GENERATION_PROCESS_ACTION,
 )
-from services.project_planning.service.transition import advance_status, save_versioned_entity
 
 
 def _now() -> datetime:
@@ -281,7 +280,7 @@ class GenerationService:
                     f"（shot_spec_id={shot_spec_id or '<未指定>'}）"
                 ),
             )
-        if facts.status != ShotSpecStatus.LOCKED.value:
+        if facts.status != "LOCKED":  # 契约 SHOTSPEC.LOCK：只读端口返回状态值，不 import 项目域枚举
             raise DomainError(
                 ErrorRegistry.STATE_TRANSITION_DENIED,
                 detail=(

@@ -21,8 +21,8 @@ from typing import Any
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import ProductionRouteStatus
-from services.project_planning.domain.state_machine import PRODUCTION_ROUTE_LIFECYCLE
+from services.production_planning.domain.enums import ProductionRouteStatus
+from services.production_planning.domain.state_machine import PRODUCTION_ROUTE_LIFECYCLE
 
 _OWNER_MODULE = "production-planning"
 
