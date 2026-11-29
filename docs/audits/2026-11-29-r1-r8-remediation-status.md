@@ -26,23 +26,26 @@ UNPROVEN，不把“代码写了”当成“生产已证明”。
 | R6-05 | IMPROVE：无 SCA | CI 新增 `security-scan` job（`uv export` + `pip-audit`，当前 `continue-on-error`）；本地与 CI 均执行 `pip-audit` | 本地 `pip-audit`：`No known vulnerabilities found`；CI `security-scan` job success（run 46263300649） |
 | R3-03 | UNPROVEN：有签发进程，无 token 端点 | `workers/identity` 新增 `POST /internal/token`：**默认关闭**（未配置 `IDENTITY_TOKEN_ISSUANCE_SECRET` 时 503），配置后必须携带 `X-Identity-Issuance-Secret`；不接受调用方指定 issuer/audience/ttl；令牌不落日志 | 新增 3 例：未配置 503、错密钥 401、正确密钥签出的令牌可被公钥验签且 claims 完整；`test_identity_process.py` 7 例 PASS |
 | R5-04 | IMPROVE：QC 只有文件完整性，无语义质量检测 | 新增 `workers/qc/detectors.py` 检测器注册表：检测项名称/版本/实现分离，报告按 name 记版本，重复名装配期拒绝，单检测器异常转成 `passed=False`；默认注册 project_scope / sha256_format / content_verifiable | `test_qc_worker.py` 12 例 PASS，含“检测器异常不得让报告静默少一项”“重名拒绝”两例；语义质量检测仍缺席（见 §2） |
-| R1-04 | UNPROVEN：空壳目录删/留未裁决 | 保留并全部标 `ROADMAP · 未实现`，`empty-directory-register.md` 登记；本轮**未删除**任何空壳目录 | 文档登记可核对；删/留仍待 Owner 裁决 |
+| R5-01 | IMPROVE：Gate 只有决策记录 | **Owner 裁决（ADR-R48 §2）**：Gate 生命周期是「不可变决策上的只读投影」，不建可变 `GateInstance` 表。新增 `domain/gate_lifecycle.py`、`service/gate_readiness.py`、`contracts/gates/release_gates.yaml` 与 `GET /gate-decisions/readiness`；profile 必需 gate 任一缺失/被拒即 `BLOCKED`，`assert_release_ready()` 一次列出全部阻塞项 | 新增 `test_gate_readiness.py` 6 例 PASS（PENDING/最新决策/缺失/被拒/全通过/未知 profile/全阻塞项）；契约闸门 PASS |
+| R5-02 | IMPROVE：`budget_ref` 可伪造 | **Owner 裁决（ADR-R48 §3）**：生成 HTTP 受理必须验证 `shot-budget:<request_id>`：申请 APPROVED、项目/镜头一致、存在 RESERVE 流水；端口声明在 `packages/shared/budget_ports.py`，实现与查询在预算域，装配只在 `apps/api/wiring.py`；请求模型加格式约束；装配缺失 fail-closed | 新增 `test_generation_budget_gate.py` 7 例 PASS（格式/未批准/跨项目/无 RESERVE/合格/模型校验/装配键一致）；`architecture_check` R1/R2 0 违规 |
+| R6-05 | IMPROVE：SCA report-only | **Owner 裁决（ADR-R48 §8）**：`security-scan` 去掉 `continue-on-error`，pip-audit 阻断；新增 CycloneDX SBOM 生成并 `upload-artifact` 归档 | 本地 `pip-audit` 无已知漏洞；CI 待新提交跑 |
+| R1-04 | UNPROVEN：空壳目录删/留未裁决 | **Owner 裁决（ADR-R48 §6）**：全部保留，不删除、不合并；`empty-directory-register.md` 写入裁决依据与 Phase 2 复核出口 | 文档可核对 |
 
 ## 2. 未证明 / 仍缺
 
 以下不是“做了一半所以算通过”，而是当前分支**没有**证据：
 
-- **R5-01 Gate 生命周期**：`GateDecision` 仍是 `envelope_only / immutable_record`；`GateInstance`、准入条件、产物校验、发布阻断未实现。`services/orchestrator` 仍为空壳。是否把 Gate 做成真门禁，仍需 Owner 裁决。
-- **R5-02 预算硬门禁**：`GenerationService.request_generation` 仍接收自由 `budget_ref: str`，未调用 `BudgetService.reserve/settle`；预算仍是事后账本，不是生成准入。`budget_ref` 目前可伪造。
-- **R5-03 模型网关/调用账本**：`services/model_gateway` 仍为空壳；`model_adapter_ref` 仍是自由字符串；无 `ModelInvocation` 账本、provider 健康与能力校验。
-- **R5-04 语义质量检测**：注册表已就位，但只注册了完整性检测器。分辨率、时长、黑帧、模糊、身份一致性、语义一致性等确定性/模型检测器未实现；报告不得声称“语义已检”。
-- **R6-03 剩余 8 个负向缺口**：CANON.CHANGE.APPROVE、RIGHTS.STATUS.CHANGE、SHOWCASE.SNAPSHOT.REVOKE、SHOWCASE.SHARE.REVOKE、REVERSE.ANALYSIS.CONFIRM、DELIVERY.SPEC.APPROVE、DELIVERY.MANIFEST.APPROVE、DELIVERY.MANIFEST.RELEASE。对应能力尚未实现，补测没有可执行入口。
-- **R6-05 CI SCA**：`security-scan` job 未在 GitHub 执行；未加 Trivy / SBOM；critical 是否阻断未裁决。
-- **R2-02 / R6-04 运行证据**：当前分支 CI 已跑通（run 46263300649，6/6 job success），包含真实 PostgreSQL 的迁移、`alembic check`、迁移 downgrade/upgrade 往返、`pytest tests`、fresh-cluster fail-closed 与镜像冒烟；但**目标环境**（staging/生产形态）的多实例、故障注入、备份恢复、性能阶段 B/C 仍未执行。
-- **R1-02 外层 36 处直连**：`apps/api/wiring.py` 的 2 处属组合根例外，未闸门化；`workers/generation`、`workers/qc`、`workers/relay` 仍有 34 处直接 import 服务内部 repository/domain/service。project_planning 门面已收敛，其他服务门面未完成。
+- **R5-01 Gate 生命周期**：Gate 投影与发布准入判定已落地（见 §1）；但**真实交付入口尚未实现**，因此不能声称「发布已被 Gate 拦截」。`services/orchestrator` 仍为空壳；它不应拥有 `GateInstance`，见 ADR-R48 §2。
+- **R5-02 预算硬门禁**：HTTP 生成受理已强制验证 `shot-budget:<request_id>` + APPROVED + 同项目/镜头 + RESERVE（见 §1）；但**生成失败后的自动 RELEASE 与成功后的 SETTLE 尚未接入 worker**，预算生命周期不是端到端闭环。E2E/脚本直接调 `GenerationService` 不经过 HTTP guard，不能算「预算已全链路硬门禁」。
+- **R5-03 模型网关/调用账本**：**Owner 裁决为暂不实现（ADR-R48 §4）**。`services/model_gateway` 仍为空壳；`model_adapter_ref` 仍是自由字符串；无 `ModelInvocation` 表与 provider 能力校验。不建空账本，触发条件四条全部满足后另立 ADR。
+- **R5-04 语义质量检测**：**Owner 裁决为不启用（ADR-R48 §5）**。注册表只注册完整性/确定性检测器；语义检测在基准集、真值、互评协议建立前不得进入门禁，报告不得声称“语义已检”。
+- **R6-03 剩余 8 个负向缺口**：**Owner 裁决为保持显式（ADR-R48 §10）**。CANON.CHANGE.APPROVE、RIGHTS.STATUS.CHANGE、SHOWCASE.SNAPSHOT.REVOKE、SHOWCASE.SHARE.REVOKE、REVERSE.ANALYSIS.CONFIRM、DELIVERY.SPEC.APPROVE、DELIVERY.MANIFEST.APPROVE、DELIVERY.MANIFEST.RELEASE。对应能力尚未实现，不用“拒绝一个不存在的端点”凑绑定。
+- **R6-05 CI SCA**：**Owner 裁决为阻断（ADR-R48 §8）**。pip-audit 已改为阻断并产出 SBOM；但镜像 OS 层未接 Trivy，不能声称“供应链全量扫描”。
+- **R2-02 / R6-04 运行证据**：当前分支 CI 已多次跑通；但**目标环境**（staging/生产形态）的多实例、故障注入、备份恢复、性能阶段 B/C 仍未执行。**Owner 裁决为 UNPROVEN（ADR-R48 §9）**，验收矩阵与证据模板见 `docs/runbooks/target-environment-acceptance.md`。
+- **R1-02 外层 36 处直连**：**Owner 裁决为债务棘轮（ADR-R48 §7）**。`apps/api/wiring.py` 作为唯一跨域端口组合根；workers 跨服务 repository 直连只减不增，36 是上限不是目标。project_planning 门面已收敛，其他服务门面未完成。
 - **R1-05 端口/DTO**：列签名测试已补，但查询列与授权列仍是两份声明，未抽成单一端口/DTO。
-- **R3-03 对外登录闭环**：内部签发端点默认关闭且只解决“私钥只在身份进程”；面向终端用户的登录/换 token 仍未定义，是否接外部 IdP 待裁决。
-- **R1-04 空壳目录**：未删、未合并；Owner 未裁决。
+- **R3-03 对外登录闭环**：内部签发端点默认关闭且只解决“私钥只在身份进程”；面向终端用户的登录/换 token 仍未定义，是否接外部 IdP 仍**未裁决**（ADR-R48 未覆盖此项，留待身份域立项）。
+- **R1-04 空壳目录**：**Owner 已裁决保留（ADR-R48 §6）**，不再挂“待裁决”。
 
 ## 3. 本地复算命令与结果
 
@@ -68,6 +71,9 @@ python -m pytest tests/unit/test_qc_worker.py
 python -m pytest tests/unit/test_shot_spec_projection_signature.py tests/unit/test_gate_role_separation.py tests/unit/test_optimistic_lock.py
   10 passed
 
+python -m pytest tests/unit/test_gate_readiness.py tests/unit/test_generation_budget_gate.py
+  13 passed（Gate 投影/准入 8 + 预算格式/资格/装配 7）
+
 uvx --from pip-audit pip-audit -r requirements.txt
   No known vulnerabilities found（自身包 ai-creative-media-industrial-os 不在 PyPI，跳过）
 
@@ -82,7 +88,8 @@ GitHub Actions run 46263300649（push c960098）
 ## 4. 变更边界
 
 - 已提交并推送到 `refactor/arch-audit-2026-11-29`；**未合并到 main**。
-- CI 已跑通，但目标环境（staging/生产形态）的多实例、故障注入、备份恢复、性能 B/C 仍未执行。
-- 未修改生产集群、未执行真实数据操作、未改已签署 ADR 正文。
-- 未新增数据库迁移；`GateInstance` / 预算 reserve / 模型账本若落地，必须另走迁移与 Owner 签署。
-- 空壳目录未删除；`docs/architecture/empty-directory-register.md` 仍为唯一现状表。
+- CI 已跑通，但目标环境（staging/生产形态）的多实例、故障注入、备份恢复、性能 B/C 仍未执行，ADR-R48 §9 裁定为 `UNPROVEN`。
+- 未修改生产集群、未执行真实数据操作、未改已签署 ADR-R46 正文。
+- 本轮**未新增数据库迁移**：Gate 采用投影、预算准入复用既有账本，模型账本按 ADR-R48 §4 暂不建表。`GateInstance` / `ModelInvocation` 若未来落地，必须另走迁移与 Owner 签署。
+- 空壳目录按 ADR-R48 §6 全部保留；`docs/architecture/empty-directory-register.md` 仍为唯一现状表。
+- 本轮签署：ADR-R48（SIGNED，依据 2026-11-29 Owner 指令）；指纹见 `docs/adr/ADR-R48-VERSION.txt`。

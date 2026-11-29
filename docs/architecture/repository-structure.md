@@ -166,7 +166,7 @@ apps ──▶ services ──▶ (领域模型/仓储)
 | project-planning | Project/Episode/Scene/Shot/ShotRevision/ConstraintPack/Intent/ShotSpec | Project API、Intent API、ShotChanged Event |
 | blocking-service | PrevizVersion/CameraRig/ControlSignalAsset 元数据 | Previz API、ControlSignal Events |
 | creative-exploration | CreativeProposal/ExplorationRun/CreativeDecision/Pattern | Proposal API、Exploration Events |
-| orchestrator | `PLANNED`：WorkflowRun/Task/Dependency/GateInstance；当前 `services/orchestrator` 为空壳，GateInstance 未实现 | Command API、Task/Gate Events（PLANNED） |
+| orchestrator | `PLANNED`：WorkflowRun/Task/Dependency；当前 `services/orchestrator` 为空壳。`GateInstance` **不建可变表**：由 qc-governance 对 `gate_decisions` 做只读投影（ADR-R48 §2） | Command API、Task Events（PLANNED） |
 | asset-service | Asset/AssetVersion/Manifest/Storage Metadata | Asset API、AssetVersionCreated Event |
 | model-gateway | `PLANNED`：Provider/ModelCapability/ModelInvocation/ProviderJob；当前只有 `adapters/model_gateway` 传输层，无服务层账本 | Submit/Status API、Invocation Events（PLANNED） |
 | qc-governance | QCReport/Benchmark/QualityProfile/RightsCase/Override；运行时检测器注册表在 `workers/qc/detectors.py`（`DEFAULT_DETECTORS`，报告按 name/version 记账） | Evaluate API、Gate Events |

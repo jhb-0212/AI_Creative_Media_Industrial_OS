@@ -105,7 +105,24 @@ class SqlAlchemyShotBudgetRequestRepository:
 
     async def get_by_id(self, entity_id: str) -> ShotBudgetRequest | None:
         result = await self._session.execute(
-            select(ShotBudgetRequestModel).where(ShotBudgetRequestModel.entity_id == entity_id)
+            select(ShotBudgetRequestModel).where(
+                ShotBudgetRequestModel.entity_id == entity_id
+            )
+        )
+        model = result.scalar_one_or_none()
+        return _request_to_domain(model) if model is not None else None
+
+    async def get_by_request_id(self, request_id: str) -> ShotBudgetRequest | None:
+        """按业务短号取申请（生成请求的 ``budget_ref`` 指向它）。
+
+        业务短号在租户内唯一由 ``request_id`` 的既有约束保证；RLS 仍会把
+        「别的租户的同号申请」挡在外面，因此这里不需要额外的 tenant 过滤，
+        也不需要把 tenant_id 当查询参数（那会让调用方以为过滤是自愿的）。
+        """
+        result = await self._session.execute(
+            select(ShotBudgetRequestModel).where(
+                ShotBudgetRequestModel.request_id == request_id
+            )
         )
         model = result.scalar_one_or_none()
         return _request_to_domain(model) if model is not None else None
@@ -222,6 +239,23 @@ class SqlAlchemyBudgetLedgerRepository:
             select(BudgetLedgerModel).where(
                 BudgetLedgerModel.reservation_ref == reservation_ref,
                 BudgetLedgerModel.transaction_kind == transaction_kind,
+            )
+        )
+        model = result.scalar_one_or_none()
+        return _ledger_to_domain(model) if model is not None else None
+
+    async def find_reserve_for_approval(self, approval_ref: str) -> BudgetLedger | None:
+        """取某笔已批准预算申请对应的 RESERVE 流水。
+
+        生成受理只需要「这笔预算确实被预留过」。审批是 RESERVE 的唯一写入
+        路径（``approve_budget`` 同事务追加），所以按 ``approval_ref`` 查一条
+        RESERVE 就是权威判据；查不到不等于「未批准」，但两者对生成准入的
+        结论相同：拒绝受理。
+        """
+        result = await self._session.execute(
+            select(BudgetLedgerModel).where(
+                BudgetLedgerModel.approval_ref == approval_ref,
+                BudgetLedgerModel.transaction_kind == "RESERVE",
             )
         )
         model = result.scalar_one_or_none()

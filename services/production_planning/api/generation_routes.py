@@ -16,18 +16,21 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Callable, cast, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from packages.errors.error_codes import DomainError, ErrorRegistry
+from packages.shared.budget_ports import GenerationBudgetGuard
 from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
 from packages.shared.unit_of_work import UnitOfWork
 from services.identity_access.deps import (
     Principal,
     authorize_on_parent,
     get_production_planning_tenant_uow,
+    get_read_budget_quota_tenant_uow,
     require_role,
 )
 from services.production_planning.repository.sqlalchemy_repos import (
@@ -41,6 +44,33 @@ router = APIRouter(prefix="/generation-tasks", tags=["generation-task"])
 # 恢复窗口拖到无人值守的深夜。默认 5 分钟，上限 1 小时。
 _LEASE_MIN_SECONDS = 30
 _LEASE_MAX_SECONDS = 3600
+
+# 组合根登记的预算准入 factory 键（使用点不得 import apps，故写字面量；
+# tests/unit/test_generation_budget_gate.py 负责钉住两端一致）。
+_BUDGET_GUARD_FACTORY_KEY = "budget_reservation_guard_factory"
+
+
+def _get_budget_guard(
+    request: Request,
+    budget_uow: UnitOfWork = Depends(get_read_budget_quota_tenant_uow),
+) -> GenerationBudgetGuard:
+    """从组合根取预算准入端口；装配缺失必须 fail-closed，不得静默放行。
+
+    预算会话由统一依赖打开（含 RLS 租户上下文），本函数只把实现接到该会话上。
+    缺 factory 说明装配不完整——此时若返回 None 并跳过校验，「预算硬门禁」就
+    退化成「有配置才校验」，正是本轮要消除的形态。
+    """
+    factory = cast(
+        Callable[[Any], GenerationBudgetGuard] | None,
+        getattr(request.app.state, _BUDGET_GUARD_FACTORY_KEY, None),
+    )
+    if factory is None:
+        raise DomainError(
+            ErrorRegistry.INTERNAL_ERROR,
+            detail="预算准入端口未装配：拒绝生成受理（fail-closed）",
+        )
+    return factory(budget_uow.session)
+
 
 
 def _service(session: AsyncSession) -> GenerationService:
@@ -73,7 +103,7 @@ class RequestGenerationRequest(BaseModel):
     production_route_ref: str = Field(..., min_length=1, max_length=64)
     model_adapter_ref: str = Field(..., min_length=1, max_length=128)
     constraint_snapshot_id: str = Field(..., min_length=1, max_length=128)
-    budget_ref: str = Field(..., min_length=1, max_length=128)
+    budget_ref: str = Field(..., pattern=r"^shot-budget:[^:]{1,64}$")
     # 生产路径省略 prompt_ref：系统按 shot_spec_id 派生规格并冻结；只有 E2E /
     # 本地联调显式传 ``inline:<正文>``（ADR-R47）。
     prompt_ref: str = Field("", max_length=200)
@@ -126,14 +156,26 @@ async def request_generation(
     principal: Principal = Depends(require_role("GENERATION.REQUEST")),
     uow: UnitOfWork = Depends(get_production_planning_tenant_uow),
     service: GenerationService = Depends(_get_service),
+    budget_guard: GenerationBudgetGuard = Depends(_get_budget_guard),
 ) -> dict[str, Any]:
-    """创建生成任务：一律停在 REQUESTED，由持租约的执行器提交执行结果。"""
+    """创建生成任务：一律停在 REQUESTED，由持租约的执行器提交执行结果。
+
+    预算准入先于任务落库：`budget_ref` 必须指向一笔 APPROVED 申请，且该申请
+    留有 RESERVE 流水。校验在**独立只读事务**里完成，不与生产写事务共享连接；
+    这样既不让生产角色获得预算表读权限，也不会把预算行锁拖进生成事务。
+    """
     await authorize_on_parent(
         "GENERATION.REQUEST",
         principal,
         uow.session,
         parent_type="Project",
         parent_id=body.project_id,
+    )
+    await budget_guard.assert_reserved(
+        project_id=body.project_id,
+        shot_id=body.shot_id,
+        budget_ref=body.budget_ref,
+        tenant_id=principal.tenant_id,
     )
     task = await service.request_generation(
         project_id=body.project_id,

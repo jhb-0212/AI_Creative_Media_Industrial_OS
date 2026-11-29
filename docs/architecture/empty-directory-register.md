@@ -29,9 +29,20 @@
 | `workers/delivery` | ROADMAP，空 | R16 裁定删除；尚未执行 |
 | `workers/notifications` | ROADMAP，空 | R16 裁定删除；尚未执行 |
 
+## Owner 裁决（2026-11-29，ADR-R48 §6）
+
+**全部保留**。不删除、不合并、不改名。理由：
+
+1. 这些目录是数据所有权与契约占位；删除会让后续立项重新发明边界，且是不可逆的结构变更；
+2. 当前已统一标 `ROADMAP · 未实现`，不伪装成可用能力；
+3. Phase 2 立项时逐目录复核；届时确认不再需要的，走「删除 + 契约修订 + 本表更新」，而不是在整改轮里顺手删。
+
+本裁决替代此前「R16 删除 / 保留」的悬置状态；表中「R16 裁定删除；尚未执行」一律以本节为准：
+**未执行且不再执行**，除非 Phase 2 复核另行裁决。
+
 ## 为什么不直接删除
 
-R16 的删除裁决与 `docs/architecture/skeleton-implementation-checklist.md` 的「保留目录 + 补职责」、`technology-decision-matrix.md` TC-6 的「agents Phase 2 预留」互相冲突。删除是不可逆的结构变更，且会改变 `architecture_check.LAYERS` 的覆盖面语义；在 Owner 未明确选择「删 vs 保留」之前，先做**可逆且可审计**的标注：
+R16 的删除裁决与 `docs/architecture/skeleton-implementation-checklist.md` 的「保留目录 + 补职责」、`technology-decision-matrix.md` TC-6 的「agents Phase 2 预留」互相冲突。2026-11-29 Owner 已在 ADR-R48 §6 明确选择**保留**，冲突以此为准；保留仍是可逆且可审计的：
 
 - 目录保留，能力不被宣称；
 - 每个占位目录有 `README.md` 状态；

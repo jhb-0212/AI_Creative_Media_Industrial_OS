@@ -104,5 +104,26 @@ class SqlAlchemyGateDecisionRepository:
         model = result.scalar_one_or_none()
         return _to_domain(model) if model is not None else None
 
+    async def list_by_project(
+        self, project_id: str, *, gate_key: str | None = None
+    ) -> list[GateDecision]:
+        """按项目读取决策历史（最新在前），供 Gate 生命周期投影使用。
+
+        Gate 的当前状态不是一张可变表，而是「同一 project + gate_key 下
+        最新一条决策」的投影。排序必须**确定**：``decided_at`` 相同时用
+        ``created_at``，再相同用 ``entity_id``，否则同一秒内的两条审批会让
+        不同副本看到不同的「最新」。
+        """
+        statement = select(GateDecisionModel).where(GateDecisionModel.project_id == project_id)
+        if gate_key is not None:
+            statement = statement.where(GateDecisionModel.gate_key == gate_key)
+        statement = statement.order_by(
+            GateDecisionModel.decided_at.desc(),
+            GateDecisionModel.created_at.desc(),
+            GateDecisionModel.entity_id.desc(),
+        )
+        result = await self._session.execute(statement)
+        return [_to_domain(model) for model in result.scalars().all()]
+
 
 __all__ = ["SqlAlchemyGateDecisionRepository"]

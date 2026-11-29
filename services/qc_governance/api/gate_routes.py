@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,11 +14,13 @@ from services.identity_access.deps import (
     Principal,
     authorize_on_parent,
     get_qc_governance_tenant_uow,
+    get_read_qc_governance_tenant_uow,
     require_role,
 )
 from services.qc_governance.repository.sqlalchemy_repo import (
     SqlAlchemyGateDecisionRepository,
 )
+from services.qc_governance.service.gate_readiness import GateReadinessService
 from services.qc_governance.service.gate_service import GateService
 
 router = APIRouter(prefix="/gate-decisions", tags=["gate-decision"])
@@ -33,6 +35,12 @@ def _service(session: AsyncSession) -> GateService:
 
 def _get_service(uow: UnitOfWork = Depends(get_qc_governance_tenant_uow)) -> GateService:
     return _service(uow.session)
+
+
+def _get_readiness_service(
+    uow: UnitOfWork = Depends(get_read_qc_governance_tenant_uow),
+) -> GateReadinessService:
+    return GateReadinessService(SqlAlchemyGateDecisionRepository(uow.session))
 
 
 class ApproveGateRequest(BaseModel):
@@ -96,6 +104,24 @@ async def approve_gate(
     )
     await uow.commit()
     return record.to_dict()
+
+
+@router.get("/readiness")
+async def gate_readiness(
+    project_id: str = Query(..., min_length=1, max_length=64),
+    profile: str = Query("DELIVERY", min_length=1, max_length=64),
+    principal: Principal = Depends(require_role("PRODUCTION.GATE.APPROVE")),
+    service: GateReadinessService = Depends(_get_readiness_service),
+) -> dict[str, Any]:
+    """发布准入只读判定：只投影已落库的 GateDecision，不写任何表。
+
+    Gate 当前状态不是可变实例表，而是同一 project + gate_key 下最新决策的
+    投影。``ready=false`` 时 `blocking_gate_keys` 列出全部未满足项（缺失的
+    记为 PENDING、被拒的记为 REJECTED）。真正的交付发布入口尚未实现；本端点
+    只提供可验证的准入结论，不把「能查询」当成「已经在拦截发布」。
+    """
+    readiness = await service.evaluate(project_id=project_id, profile=profile)
+    return readiness.to_dict()
 
 
 __all__ = ["router"]

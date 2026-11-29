@@ -188,6 +188,10 @@ implemented:
   PRODUCTION.GATE.APPROVE:
     route: "POST /gate-decisions"
     module: services/qc_governance/api/gate_routes.py
+    # 发布准入只读投影：与审批共用同一准入凭据（Gate 治理角色），
+    # 但不写决策，只返回 profile 下各 gate 的最新状态。
+    extra_routes:
+      - "GET /gate-decisions/readiness"
   BUDGET.SHOT.REQUEST:
     route: "POST /shot-budget-requests"
     module: services/budget_quota/api/budget_routes.py

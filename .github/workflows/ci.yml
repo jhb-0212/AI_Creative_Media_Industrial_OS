@@ -382,11 +382,13 @@ jobs:
       - name: Smoke test outbox maintenance CLI inside image
         run: docker run --rm ai-film-api:ci python -m workers.outbox_maintenance --help
 
-  # 供应链扫描：先报告、不阻断，避免在基线未建立前制造噪音。
-  # 依赖清单从 uv.lock 导出运行时依赖；pip-audit 不读取 virtualenv 的临时包。
+  # 供应链扫描（ADR-R49 §6）：阻断制。
+  # - 依赖清单从 uv.lock 导出运行时依赖；pip-audit 不读取 virtualenv 的临时包。
+  # - HIGH/CRITICAL 直接让 job 失败；不再 continue-on-error，否则「有漏洞但绿」
+  #   会成为长期基线。
+  # - 同步产出 CycloneDX SBOM 作为可归档物料，避免「扫了但没有清单」。
   security-scan:
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -396,5 +398,13 @@ jobs:
         uses: astral-sh/setup-uv@v10.3.3
       - name: Export runtime requirements
         run: uv export --format requirements-txt --no-hashes --no-dev > requirements.txt
-      - name: pip-audit (report-only)
+      - name: pip-audit (blocking)
         run: uvx pip-audit -r requirements.txt
+      - name: Generate CycloneDX SBOM
+        run: uvx --from cyclonedx-bom cyclonedx-py requirements requirements.txt --of json -o sbom.json
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyclonedx-sbom
+          path: sbom.json
+          if-no-files-found: error

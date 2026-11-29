@@ -21,6 +21,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from services.asset_service.repository.qc_report_lookup import build_report_lookup
+from services.budget_quota.repository.generation_budget_guard import (
+    build_generation_budget_guard,
+)
 from services.production_planning.repository.generation_facts_lookup import (
     build_generation_facts_lookup,
 )
@@ -29,15 +32,20 @@ from services.production_planning.repository.generation_facts_lookup import (
 # 故由测试断言两边一致。
 QC_REPORT_LOOKUP_FACTORY = "qc_report_lookup_factory"
 GENERATION_FACTS_LOOKUP_FACTORY = "generation_facts_lookup_factory"
+BUDGET_RESERVATION_GUARD_FACTORY = "budget_reservation_guard_factory"
 
 
 def register_cross_domain_ports(app: FastAPI) -> None:
     """把跨域端口挂到应用装配面。未来新增端口在此逐条登记。"""
     setattr(app.state, QC_REPORT_LOOKUP_FACTORY, build_report_lookup)
     setattr(app.state, GENERATION_FACTS_LOOKUP_FACTORY, build_generation_facts_lookup)
+    # 预算准入：生产域只认端口协议，实现由预算域（数据属主）提供；
+    # 这里只登记「怎么用预算域的会话工厂造出它」。
+    setattr(app.state, BUDGET_RESERVATION_GUARD_FACTORY, build_generation_budget_guard)
 
 
 __all__ = [
+    "BUDGET_RESERVATION_GUARD_FACTORY",
     "GENERATION_FACTS_LOOKUP_FACTORY",
     "QC_REPORT_LOOKUP_FACTORY",
     "register_cross_domain_ports",

@@ -88,6 +88,8 @@
 
 统一前提：在**目标环境**（非本地、非合成数据）执行，报告须含环境标识、数据集规模、执行时间、原始输出路径。已有方案/脚本：`docs/perf/performance-acceptance-plan.md`、`scripts/perf/load_test.py`、`docs/perf/2026-11-18-single-instance-baseline.md`（单机基线，不等于目标环境实测）。
 
+证据格式与执行顺序以 **ADR-R48 §9 / `docs/runbooks/target-environment-acceptance.md`** 为准；B1~B5 在本轮均记 `UNPROVEN`，本机 CI 6/6 不得替代。
+
 | 项 | 需交付的证据 | 验收判据 |
 |---|---|---|
 | B1 | 目标环境并发/峰值/持续运行压测报告：并发数、峰值 QPS、持续时长、P99 延迟、错误率 | 达到性能验收方案约定的阈值；单机基线不得充当目标环境结论 |
