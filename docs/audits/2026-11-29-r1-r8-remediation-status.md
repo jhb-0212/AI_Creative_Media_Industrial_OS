@@ -2,10 +2,12 @@
 
 基线：`refactor/arch-audit-2026-11-29 @ 73e3b54`
 工作树：`D:\tmp\arch-push-20261129`
-整改提交：`d1ecc04`（主体）→ `35accdd`（CI 步骤归属与基线 lint）→ `c960098`（平台白名单用例与闸门登记）→ `06629b8`（状态文档）→ `760b4dd`（Gate 准入投影/预算硬门禁/SCA 阻断 + ADR-R48 签署）→ `9764e6c`（Callable 导入来源）→ `7005d7b`（生成请求契约夹具改用可验证预算引用，最终 HEAD）
-远端：`refactor/arch-audit-2026-11-29`
-CI：`https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS/actions/runs/46269480067`，**6/6 job success**
+代码整改最终 HEAD：`7005d7b`（Gate 准入投影/预算硬门禁/SCA 阻断 + ADR-R48 签署链的最后一个代码提交）
+整改提交链：`d1ecc04`（主体）→ `35accdd`（CI 步骤归属与基线 lint）→ `c960098`（平台白名单用例与闸门登记）→ `06629b8`（状态文档）→ `760b4dd`（R48 实现 + 签署）→ `9764e6c`（Callable 导入来源）→ `7005d7b`（生成请求契约夹具改用可验证预算引用）
+远端：`refactor/arch-audit-2026-11-29`（分支 HEAD 随文档回写推进，以分支链接为准）
+CI（代码 HEAD）：`https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS/actions/runs/46269480067`，**6/6 job success**
 （lint-and-test、contract-check、fresh-cluster-bootstrap、image-build、permission-negative-tests、security-scan）
+CI（本文档回写）：`https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS/actions/runs/46270010691`，**6/6 job success**
 
 本文件对应审查报告 `docs/audits/2026-11-29-r1-r8-full-architecture-review.md` 的 24 项裁决。
 只记录**已在代码/契约/文档中落地并能本地复算**的部分；未执行目标环境验证的部分单列为
