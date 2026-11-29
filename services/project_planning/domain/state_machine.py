@@ -24,8 +24,9 @@
 
 设计要点（不屎山代码）：
 - 纯声明式数据 + 校验函数，无副作用、无框架依赖。
-- 每个对象的边表集中在**本模块**，使 contract_check.py 能统一反射比对，
-  避免「Project 用 state_machine.py、ScriptRevision 用内嵌转移表」的落点不一致。
+- 每个对象的边表集中在**所属域**的 ``domain/state_machine.py``（F2 收口），
+  项目域只保留 Project/Episode/Script/Scene/Shot/ShotSpec 等自有对象；
+  contract_check.py 通过 ``_STATE_MACHINE_SOURCES`` 反射到正确的域模块。
 - 邻接集（``*_ALLOWED_TRANSITIONS``）是边表的**派生投影**，方向唯一，
   不存在两份真相。
 - 终态不可原地复活：终态在边表里没有出边，不是靠额外的 if 拦住。
@@ -40,16 +41,12 @@ from packages.shared.lifecycle import (
     Transition,
 )
 from services.project_planning.domain.enums import (
-    ArtifactManifestStatus,
     ConstraintPackStatus,
     EpisodeStatus,
-    GenerationTaskStatus,
-    ProductionRouteStatus,
     ProjectStatus,
     ReworkTaskStatus,
     SceneStatus,
     ScriptStatus,
-    ShotBudgetRequestStatus,
     ShotDraftStatus,
     ShotRevisionStatus,
     ShotSpecStatus,
@@ -119,9 +116,7 @@ EPISODE_LIFECYCLE = Lifecycle(
 # 剧本直接推成终态——所有权判定把这个可能性在结构层封死。
 # --------------------------------------------------------------------------- #
 SCRIPT_TRANSITIONS: tuple[Transition[ScriptStatus], ...] = (
-    Transition(
-        ScriptStatus.DRAFT, ScriptStatus.LOCK_PENDING, SCRIPT_LOCK_REQUEST_ACTION
-    ),
+    Transition(ScriptStatus.DRAFT, ScriptStatus.LOCK_PENDING, SCRIPT_LOCK_REQUEST_ACTION),
     Transition(ScriptStatus.LOCK_PENDING, ScriptStatus.LOCKED, SCRIPT_LOCK_APPROVE_ACTION),
     Transition(ScriptStatus.DRAFT, ScriptStatus.SUPERSEDED, SCRIPT_IMPORT_ACTION),
     Transition(ScriptStatus.LOCK_PENDING, ScriptStatus.SUPERSEDED, SCRIPT_IMPORT_ACTION),
@@ -306,18 +301,12 @@ SHOT_DRAFT_TRANSITIONS: tuple[Transition[ShotDraftStatus], ...] = (
     Transition(
         ShotDraftStatus.PENDING_CONFIRM, ShotDraftStatus.IN_REVIEW, SHOT_DRAFT_CONFIRM_ACTION
     ),
-    Transition(
-        ShotDraftStatus.IN_REVIEW, ShotDraftStatus.CONFIRMED, SHOT_DRAFT_CONFIRM_ACTION
-    ),
-    Transition(
-        ShotDraftStatus.IN_REVIEW, ShotDraftStatus.RETURNED, SHOT_DRAFT_RETURN_ACTION
-    ),
+    Transition(ShotDraftStatus.IN_REVIEW, ShotDraftStatus.CONFIRMED, SHOT_DRAFT_CONFIRM_ACTION),
+    Transition(ShotDraftStatus.IN_REVIEW, ShotDraftStatus.RETURNED, SHOT_DRAFT_RETURN_ACTION),
     Transition(
         ShotDraftStatus.PENDING_CONFIRM, ShotDraftStatus.DISCARDED, SHOT_DRAFT_DISCARD_ACTION
     ),
-    Transition(
-        ShotDraftStatus.IN_REVIEW, ShotDraftStatus.DISCARDED, SHOT_DRAFT_DISCARD_ACTION
-    ),
+    Transition(ShotDraftStatus.IN_REVIEW, ShotDraftStatus.DISCARDED, SHOT_DRAFT_DISCARD_ACTION),
 )
 
 SHOT_DRAFT_LIFECYCLE = Lifecycle(
@@ -329,10 +318,16 @@ SHOT_DRAFT_LIFECYCLE = Lifecycle(
 # ReworkTask：4 条边。REJECTED 无入边——它是合法状态值，但当前没有任何
 # 授权转移，按 31.5 未登记转移一律拒绝（不是「未实现所以放行」）。
 REWORK_TASK_TRANSITIONS: tuple[Transition[ReworkTaskStatus], ...] = (
-    Transition(ReworkTaskStatus.OPEN, ReworkTaskStatus.IN_PROGRESS, REWORK_TASK_STATUS_CHANGE_ACTION),
-    Transition(ReworkTaskStatus.IN_PROGRESS, ReworkTaskStatus.DONE, REWORK_TASK_STATUS_CHANGE_ACTION),
+    Transition(
+        ReworkTaskStatus.OPEN, ReworkTaskStatus.IN_PROGRESS, REWORK_TASK_STATUS_CHANGE_ACTION
+    ),
+    Transition(
+        ReworkTaskStatus.IN_PROGRESS, ReworkTaskStatus.DONE, REWORK_TASK_STATUS_CHANGE_ACTION
+    ),
     Transition(ReworkTaskStatus.DONE, ReworkTaskStatus.VERIFYING, REWORK_TASK_STATUS_CHANGE_ACTION),
-    Transition(ReworkTaskStatus.VERIFYING, ReworkTaskStatus.CLOSED, REWORK_TASK_STATUS_CHANGE_ACTION),
+    Transition(
+        ReworkTaskStatus.VERIFYING, ReworkTaskStatus.CLOSED, REWORK_TASK_STATUS_CHANGE_ACTION
+    ),
 )
 
 REWORK_TASK_LIFECYCLE = Lifecycle(
@@ -437,9 +432,9 @@ CONSTRAINT_PACK_LIFECYCLE = Lifecycle(
     frozen_states=(),
 )
 
-CONSTRAINT_PACK_ALLOWED_TRANSITIONS: dict[
-    ConstraintPackStatus, frozenset[ConstraintPackStatus]
-] = CONSTRAINT_PACK_LIFECYCLE.allowed_transitions()
+CONSTRAINT_PACK_ALLOWED_TRANSITIONS: dict[ConstraintPackStatus, frozenset[ConstraintPackStatus]] = (
+    CONSTRAINT_PACK_LIFECYCLE.allowed_transitions()
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -452,145 +447,6 @@ CONSTRAINT_PACK_ALLOWED_TRANSITIONS: dict[
 #   事务原子追加 BudgetLedger 流水）。
 # 三者的边全部由 MVP 动作拥有，不存在「可达但无入口」的边。
 # --------------------------------------------------------------------------- #
-PRODUCTION_ROUTE_SELECT_ACTION = "PRODUCTION.ROUTE.SELECT"
-GENERATION_REQUEST_ACTION = GENERATION_REQUEST_ACTION = "GENERATION.REQUEST"
-GENERATION_PROCESS_ACTION = "GENERATION.PROCESS"
-BUDGET_SHOT_APPROVE_ACTION = "BUDGET.SHOT.APPROVE"
-
-PRODUCTION_ROUTE_TRANSITIONS: tuple[Transition[ProductionRouteStatus], ...] = (
-    Transition(
-        ProductionRouteStatus.VERIFIED,
-        ProductionRouteStatus.REVOKED,
-        PRODUCTION_ROUTE_SELECT_ACTION,
-    ),
-)
-
-PRODUCTION_ROUTE_LIFECYCLE = Lifecycle(
-    object_name="ProductionRoute",
-    states=tuple(ProductionRouteStatus),
-    edges=PRODUCTION_ROUTE_TRANSITIONS,
-    initial_states=(ProductionRouteStatus.VERIFIED,),
-    frozen_states=(),
-)
-
-PRODUCTION_ROUTE_ALLOWED_TRANSITIONS: dict[
-    ProductionRouteStatus, frozenset[ProductionRouteStatus]
-] = PRODUCTION_ROUTE_LIFECYCLE.allowed_transitions()
-
-# T3 的 owner 是事件名，不是已实现 action：成功终态必须由资产域登记回执证明，
-# 不能借 GENERATION.PROCESS 占位（那等于声明 Worker 可自报成功）。这两条边的
-# 入口债务登记在 state_machine_gaps.yaml，事件处理器落地时解除。
-ASSET_REGISTRATION_COMPLETED_EVENT = "ASSET_REGISTRATION_COMPLETED"
-ASSET_REGISTRATION_REJECTED_EVENT = "ASSET_REGISTRATION_REJECTED"
-
-GENERATION_TASK_TRANSITIONS: tuple[Transition[GenerationTaskStatus], ...] = (
-    # --- Phase 2：异步租约边，全部归 GENERATION.PROCESS ---
-    # REQUESTED → RUNNING：Worker 持租约领取；RUNNING → AWAITING_ASSET_REGISTRATION：
-    # T1 确认对象已存储并发出登记请求；RUNNING → REQUESTED：租约到期退回。
-    Transition(
-        GenerationTaskStatus.REQUESTED,
-        GenerationTaskStatus.RUNNING,
-        GENERATION_PROCESS_ACTION,
-    ),
-    Transition(
-        GenerationTaskStatus.RUNNING,
-        GenerationTaskStatus.AWAITING_ASSET_REGISTRATION,
-        GENERATION_PROCESS_ACTION,
-    ),
-    # --- R42 T3：登记回执驱动，owner 是事件名而非 Worker action ---
-    Transition(
-        GenerationTaskStatus.AWAITING_ASSET_REGISTRATION,
-        GenerationTaskStatus.SUCCEEDED,
-        ASSET_REGISTRATION_COMPLETED_EVENT,
-    ),
-    Transition(
-        GenerationTaskStatus.AWAITING_ASSET_REGISTRATION,
-        GenerationTaskStatus.FAILED,
-        ASSET_REGISTRATION_REJECTED_EVENT,
-    ),
-    Transition(
-        GenerationTaskStatus.RUNNING,
-        GenerationTaskStatus.FAILED,
-        GENERATION_PROCESS_ACTION,
-    ),
-    Transition(
-        GenerationTaskStatus.RUNNING,
-        GenerationTaskStatus.REQUESTED,
-        GENERATION_PROCESS_ACTION,
-    ),
-)
-
-GENERATION_TASK_LIFECYCLE = Lifecycle(
-    object_name="GenerationTask",
-    states=tuple(GenerationTaskStatus),
-    edges=GENERATION_TASK_TRANSITIONS,
-    initial_states=(GenerationTaskStatus.REQUESTED,),
-    frozen_states=(),
-)
-
-# R42 T1 + PR-G：产物意图的确认边与放弃边。二者都归 GENERATION.PROCESS
-# （对象存储写入/核对由持有租约的 Generation Worker 完成）。
-#   PREPARED → STORED_VERIFIED：对象写入并复核 SHA256 后确认落盘；
-#   PREPARED → ABANDONED：对象确定不存在/内容不可复用，意图被放弃（有新 attempt 取代）。
-# 后两态都冻结：恢复只重试 PREPARED，不得回改写已确认或已放弃的事实。
-ARTIFACT_MANIFEST_TRANSITIONS: tuple[Transition[ArtifactManifestStatus], ...] = (
-    Transition(
-        ArtifactManifestStatus.PREPARED,
-        ArtifactManifestStatus.STORED_VERIFIED,
-        GENERATION_PROCESS_ACTION,
-    ),
-    Transition(
-        ArtifactManifestStatus.PREPARED,
-        ArtifactManifestStatus.ABANDONED,
-        GENERATION_PROCESS_ACTION,
-    ),
-)
-ARTIFACT_MANIFEST_LIFECYCLE = Lifecycle(
-    object_name="ArtifactManifest",
-    states=tuple(ArtifactManifestStatus),
-    edges=ARTIFACT_MANIFEST_TRANSITIONS,
-    initial_states=(ArtifactManifestStatus.PREPARED,),
-    frozen_states=(
-        ArtifactManifestStatus.STORED_VERIFIED,
-        ArtifactManifestStatus.ABANDONED,
-    ),
-)
-ARTIFACT_MANIFEST_ALLOWED_TRANSITIONS: dict[
-    ArtifactManifestStatus, frozenset[ArtifactManifestStatus]
-] = ARTIFACT_MANIFEST_LIFECYCLE.allowed_transitions()
-
-GENERATION_TASK_ALLOWED_TRANSITIONS: dict[
-    GenerationTaskStatus, frozenset[GenerationTaskStatus]
-] = GENERATION_TASK_LIFECYCLE.allowed_transitions()
-
-SHOT_BUDGET_REQUEST_TRANSITIONS: tuple[
-    Transition[ShotBudgetRequestStatus], ...
-] = (
-    Transition(
-        ShotBudgetRequestStatus.DRAFT,
-        ShotBudgetRequestStatus.APPROVED,
-        BUDGET_SHOT_APPROVE_ACTION,
-    ),
-    Transition(
-        ShotBudgetRequestStatus.DRAFT,
-        ShotBudgetRequestStatus.REJECTED,
-        BUDGET_SHOT_APPROVE_ACTION,
-    ),
-)
-
-SHOT_BUDGET_REQUEST_LIFECYCLE = Lifecycle(
-    object_name="ShotBudgetRequest",
-    states=tuple(ShotBudgetRequestStatus),
-    edges=SHOT_BUDGET_REQUEST_TRANSITIONS,
-    initial_states=(ShotBudgetRequestStatus.DRAFT,),
-    frozen_states=(),
-)
-
-SHOT_BUDGET_REQUEST_ALLOWED_TRANSITIONS: dict[
-    ShotBudgetRequestStatus, frozenset[ShotBudgetRequestStatus]
-] = SHOT_BUDGET_REQUEST_LIFECYCLE.allowed_transitions()
-
-
 # --------------------------------------------------------------------------- #
 # 兼容入口：既有调用方与测试使用「按对象命名」的函数。
 # 语义统一为「只判结构，不含所有权」——所有权校验在 edge_owned_by 与聚合根的
@@ -603,9 +459,7 @@ def can_transition(source: ProjectStatus, target: ProjectStatus) -> bool:
     return PROJECT_LIFECYCLE.edge_for(source, target) is not None
 
 
-def assert_transition(
-    source: ProjectStatus, target: ProjectStatus
-) -> Transition[ProjectStatus]:
+def assert_transition(source: ProjectStatus, target: ProjectStatus) -> Transition[ProjectStatus]:
     """校验 Project 转移结构，未登记则抛 DomainError（31.5）。
 
     返回该边，便于调用方复用同一条声明（避免「校验一遍、再查一遍」）。
@@ -639,7 +493,6 @@ def assert_transition_episode(
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
-    "BUDGET_SHOT_APPROVE_ACTION",
     "CONSTRAINT_PACK_ALLOWED_TRANSITIONS",
     "CONSTRAINT_PACK_LIFECYCLE",
     "CONSTRAINT_PACK_LOCK_ACTION",
@@ -649,15 +502,6 @@ __all__ = [
     "EPISODE_LIFECYCLE",
     "EPISODE_STATUS_CHANGE_ACTION",
     "EPISODE_TRANSITIONS",
-        "GENERATION_PROCESS_ACTION",
-    "GENERATION_REQUEST_ACTION",
-    "GENERATION_TASK_ALLOWED_TRANSITIONS",
-    "GENERATION_TASK_LIFECYCLE",
-    "GENERATION_TASK_TRANSITIONS",
-    "PRODUCTION_ROUTE_ALLOWED_TRANSITIONS",
-    "PRODUCTION_ROUTE_LIFECYCLE",
-    "PRODUCTION_ROUTE_SELECT_ACTION",
-    "PRODUCTION_ROUTE_TRANSITIONS",
     "PROJECT_LIFECYCLE",
     "PROJECT_STATUS_CHANGE_ACTION",
     "PROJECT_TRANSITIONS",
@@ -676,9 +520,6 @@ __all__ = [
     "SCRIPT_LOCK_REQUEST_ACTION",
     "SCRIPT_TRANSITIONS",
     "SHOT_ALLOWED_TRANSITIONS",
-    "SHOT_BUDGET_REQUEST_ALLOWED_TRANSITIONS",
-    "SHOT_BUDGET_REQUEST_LIFECYCLE",
-    "SHOT_BUDGET_REQUEST_TRANSITIONS",
     "SHOT_DRAFT_ALLOWED_TRANSITIONS",
     "SHOT_DRAFT_CONFIRM_ACTION",
     "SHOT_DRAFT_DISCARD_ACTION",

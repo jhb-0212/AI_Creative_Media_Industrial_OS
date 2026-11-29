@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.evidence_ports import ReportLookup
 from packages.shared.generation_ports import GenerationFactsLookup
+from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
 from packages.shared.unit_of_work import UnitOfWork
 from services.identity_access.deps import (
     Principal,
@@ -51,9 +52,6 @@ from services.identity_access.deps import (
     get_qc_governance_tenant_uow,
     get_read_production_planning_tenant_uow,
     require_role,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
 )
 from services.qc_governance.repository.qc_task_repo import SqlAlchemyQCTaskRepository
 from services.qc_governance.repository.task_projection_repo import (
@@ -197,16 +195,11 @@ async def recover_qc_task(
             ),
         )
     lookup: GenerationFactsLookup = facts_factory(facts_uow.session)
-    facts = await lookup(
-        body.generation_task_id, body.project_id, principal.tenant_id
-    )
+    facts = await lookup(body.generation_task_id, body.project_id, principal.tenant_id)
     if facts is None:
         raise DomainError(
             ErrorRegistry.NOT_FOUND,
-            detail=(
-                f"生成任务不存在或不可见: {body.generation_task_id}"
-                f"（项目 {body.project_id}）"
-            ),
+            detail=(f"生成任务不存在或不可见: {body.generation_task_id}（项目 {body.project_id}）"),
         )
     # 授权对象是**事实行里的** project_id：请求体只用来选择，不参与归属判定。
     #

@@ -81,9 +81,7 @@ def build_database_url(settings: Settings | None = None) -> str:
     （见下列构造器）；本函数保留给「以单一应用角色连接」的测试与工具。
     """
     cfg = _settings_or_default(settings)
-    return _build_url(
-        cfg.postgres_app_user, cfg.postgres_app_password.get_secret_value(), cfg
-    )
+    return _build_url(cfg.postgres_app_user, cfg.postgres_app_password.get_secret_value(), cfg)
 
 
 def build_migration_url(settings: Settings | None = None) -> str:
@@ -98,9 +96,7 @@ def build_migration_url(settings: Settings | None = None) -> str:
     「连库角色」与「进程身份」一致。
     """
     cfg = _settings_or_default(settings)
-    return _build_url(
-        cfg.postgres_user, cfg.postgres_password.get_secret_value(), cfg
-    )
+    return _build_url(cfg.postgres_user, cfg.postgres_password.get_secret_value(), cfg)
 
 
 def build_relay_database_url(settings: Settings | None = None) -> str:
@@ -112,9 +108,7 @@ def build_relay_database_url(settings: Settings | None = None) -> str:
     任何业务 schema 的写权限，也不持有事件业务内容的 UPDATE 权限。
     """
     cfg = _settings_or_default(settings)
-    return _build_url(
-        cfg.postgres_relay_user, cfg.postgres_relay_password.get_secret_value(), cfg
-    )
+    return _build_url(cfg.postgres_relay_user, cfg.postgres_relay_password.get_secret_value(), cfg)
 
 
 def build_outbox_ops_database_url(settings: Settings | None = None) -> str:
@@ -247,13 +241,20 @@ def create_qc_scheduler_engine(settings: Settings | None = None) -> AsyncEngine:
     return _make_engine(build_qc_scheduler_database_url(settings))
 
 
-def _make_engine(url: str) -> AsyncEngine:
-    """按给定 DSN 创建异步引擎（连接池参数为高并发预留）。"""
+def _make_engine(url: str, *, settings: Settings | None = None) -> AsyncEngine:
+    """按给定 DSN 创建异步引擎（连接池参数来自统一 Settings）。
+
+    连接池预算不是某个域的私有参数：一个 API 进程会创建 6 个域池，单进程
+    上限是 ``6 × (db_pool_size + db_max_overflow)``。因此池参数必须在
+    Settings 里统一配置，并由部署侧按 ``max_connections`` 反算；写死在
+    每个 create_* 函数里会让「新增一个域」静默多出 30 条连接。
+    """
+    cfg = settings or get_settings()
     return create_async_engine(
         url,
         echo=False,
-        pool_size=10,
-        max_overflow=20,
+        pool_size=cfg.db_pool_size,
+        max_overflow=cfg.db_max_overflow,
         pool_pre_ping=True,
         pool_recycle=1800,
     )
@@ -302,7 +303,7 @@ def create_relay_engine(settings: Settings | None = None) -> AsyncEngine:
     ``create_async_engine(...)`` 并复制一遍 pool 参数，等于把连接池口径复制
     到第二个地方，改一处漏一处。
     """
-    return _make_engine(build_relay_database_url(settings))
+    return _make_engine(build_relay_database_url(settings), settings=settings)
 
 
 def create_outbox_ops_engine() -> AsyncEngine:
@@ -330,7 +331,7 @@ def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]
 
 
 async def probe_domain_databases(app: FastAPI) -> ReadinessResult:
-    """真实探测两个域连接池 + 迁移版本，返回就绪判定。
+    """真实探测 6 个域连接池 + 迁移版本，返回就绪判定。
 
     为什么不探第三个池：``alembic_version`` 全库共享，从 project 池读一次即可。
 
@@ -338,8 +339,9 @@ async def probe_domain_databases(app: FastAPI) -> ReadinessResult:
     project 池挂了」，一个笼统的 ``database: down`` 会把排障从「看一眼」变成
     「逐个连一遍」。失败时不记录已通过的项也无妨——``checks`` 只描述结论。
 
-    连接池按域拆分后必须**两个池都探活**：只探 project 池时，asset 凭据或角色
-    权限损坏仍会回报 ready，资产路由的流量进来变成 500。
+    连接池按域拆分后必须**每个池都探活**：只探 project 池时，asset 凭据或角色
+    权限损坏仍会回报 ready，资产路由的流量进来变成 500。当前共 6 个池：
+    project / asset / production / budget / qc / outbox_ops。
 
     ``schema_revision`` 一并回报：本机曾有两个 Postgres 共用 15432 端口的不同
     地址族（127.0.0.1 → 旧集群、localhost → Docker），「连错库」表现为「迁移像是
@@ -377,12 +379,8 @@ async def probe_domain_databases(app: FastAPI) -> ReadinessResult:
             ).scalar_one_or_none()
     except Exception:
         # 版本表读的是 project 池：归因到它就够定位，不必再编一个 check 名。
-        logger.error(
-            "readiness_check_failed", check="schema_revision", exc_info=True
-        )
-        return ReadinessResult(
-            ready=False, checks={"project_planning_database": "down"}
-        )
+        logger.error("readiness_check_failed", check="schema_revision", exc_info=True)
+        return ReadinessResult(ready=False, checks={"project_planning_database": "down"})
     return ReadinessResult(ready=True, checks=checks, schema_revision=revision)
 
 
@@ -394,7 +392,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     引擎 + 会话工厂，以各自数据库角色连接；业务代码按域注入对应工作单元，
     使「跨域越界写」在数据库层被拒绝（而非依赖代码自觉）。
 
-    - 启动：创建两个域的引擎与会话工厂，挂到 ``app.state`` 供依赖层读取。
+    - 启动：创建 6 个域连接池的引擎与会话工厂，挂到 ``app.state`` 供依赖层读取。
       同时保留 ``app.state.sessionmaker``（app_role）指向 project_planning
       域会话工厂，兼容 /readyz 与既有测试装配。
     - 关闭：逐个 ``engine.dispose()`` 释放连接池，避免进程退出时 asyncpg
@@ -428,7 +426,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.outbox_ops_sessionmaker = create_sessionmaker(ops_engine)
     # 向后兼容别名：既有代码读 app.state.sessionmaker 时，落到
     # project_planning 域会话工厂（有 public.alembic_version 只读权限）。
-    # /readyz 已不依赖此别名——池拆分后它显式探测两个域池（Codex P2）。
+    # /readyz 已不依赖此别名——池拆分后它显式探测 6 个域池（Codex P2）。
     app.state.engine = project_engine
     app.state.sessionmaker = project_sessionmaker
     # RLS 生效性验证（ADR-R24 §D3a-5）：业务连接是不是超级用户/BYPASSRLS/表所有者。

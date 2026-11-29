@@ -8,15 +8,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
 from packages.shared.unit_of_work import UnitOfWork
 from services.identity_access.deps import (
     Principal,
     authorize_on_parent,
     get_qc_governance_tenant_uow,
     require_role,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
 )
 from services.qc_governance.repository.sqlalchemy_repo import (
     SqlAlchemyGateDecisionRepository,
@@ -63,6 +61,11 @@ async def approve_gate(
     service: GateService = Depends(_get_service),
 ) -> dict[str, Any]:
     """记录一次 Gate 决策。
+
+    「角色分离」= 授权角色分离 + 身份服务端派生：`decided_by` 只取验签后的
+    `principal.subject_id`，请求体没有该字段；Agent/非授权角色在 `require_role`
+    处直接 403。Gate 没有申请人，故不做「申请人 ≠ 批准人」的主体比对——那是
+    剧本/预算/拆镜草案等有申请人的动作的职责。
 
     决策与它的审批事件同处一个事务：任一侧失败都整体回滚，不留下「有事件、
     无记录」的形态（那正是此前内存仓储的失效模式）。

@@ -11,11 +11,11 @@
 ------------------------------------
     解析提示词 → 调网关 → 落存储 → 登记资产版本
 
-前三段本轮已接线（真网关到位即可用），第四段必须**注入**：资产登记需要系统
-主体、按任务租户切换 RLS 上下文、以及跨域事务语义，三者都还没有裁定
-（P2-01 范围）。没有注入时不宣称成功——见 ``_finish`` 的注释：
-无 ``asset_version_id`` 的 SUCCEEDED 会被降级为 FAILED，这是 P1-02 定下的
-fail-closed 行为，不是本模块的缺陷。
+四段均已接线：登记端口由 ``workers/generation/__main__.py`` 装配为
+``SagaAssetRegistrar``（T0 意图 / T1 确认，各一个短事务并按任务租户切 RLS）。
+T1 之后任务停在 ``AWAITING_ASSET_REGISTRATION``——本模块**不**宣称 SUCCEEDED，
+``asset_version_id`` 只能由资产域 T2 回执经 relay 的 T3 写回。没有登记结果的
+SUCCEEDED 会被降级为 FAILED，这是 P1-02 定下的 fail-closed 行为。
 
 为什么``prompt_ref`` 不能被当作提示词正文
 ------------------------------------------
@@ -49,6 +49,10 @@ from adapters.storage.ports import (
 )
 from packages.shared.logging import get_logger
 from packages.shared.storage_locator import build_locator, extension_for_media_type
+from workers.generation.spec_resolver import (
+    ResolvedGenerationInput,
+    SpecUnresolvableError,
+)
 from workers.generation.worker import GenerationOutcome
 
 logger = get_logger(__name__)
@@ -77,9 +81,10 @@ PromptResolver = Callable[[str], Awaitable[str]]
 async def resolve_inline_prompt(prompt_ref: str) -> str:
     """只承认 ``inline:<正文>``，其余一律拒绝。
 
-    真实提示词库接入后，应在此之外增加一个「按引用查库」的实现并注入；
-    本函数保留给 E2E 与本地联调（``prompt_ref`` 上限 200 字符，够放一条
-    短提示词，不够放完整生产提示词）。
+    生产提示词的形态已由 ADR-R48 定方向：任务创建时从 ShotRevision + ShotSpec
+    派生一次并冻结为 ``GenerationSpec``，``prompt_ref`` 收敛为 ``genspec:<id>``。
+    该解析器在 P2 落地前，本函数仍是唯一实现，只服务 E2E 与本地联调
+    （``prompt_ref`` 上限 200 字符，够放一条短提示词，不够放完整生产提示词）。
     """
     ref = (prompt_ref or "").strip()
     if ref.startswith(INLINE_PROMPT_PREFIX):
@@ -88,7 +93,7 @@ async def resolve_inline_prompt(prompt_ref: str) -> str:
             return text
     raise PromptUnresolvableError(
         f"prompt_ref={ref!r} 无法解析为提示词正文："
-        f"只支持 {INLINE_PROMPT_PREFIX}<正文> 形态，或由提示词库解析器接管"
+        f"只支持 {INLINE_PROMPT_PREFIX}<正文>；生产引用 genspec:<id> 待 ADR-R48 P2"
     )
 
 
@@ -190,11 +195,13 @@ class StorageBackedGenerationExecutor:
         default_model: str = "",
         media_type: str = "image/png",
         size: str = "",
+        resolve_input: Callable[[Any], Awaitable[ResolvedGenerationInput]] | None = None,
     ) -> None:
         self._gateway = gateway
         self._storage = storage
         self._resolve_prompt = resolve_prompt
         self._registrar = registrar
+        self._resolve_input = resolve_input
         self._default_model = default_model
         # 产物类型理论上应由生产路由（``production_route_ref``）决定，但路由
         # 解析尚未建模，先用配置默认值。这一点写进 external-evidence 交接单的
@@ -213,17 +220,35 @@ class StorageBackedGenerationExecutor:
             return recovered
 
         try:
-            prompt = await self._resolve_prompt(getattr(task, "prompt_ref", ""))
+            if getattr(task, "generation_spec_id", None):
+                if self._resolve_input is None:
+                    return _failed(
+                        "spec-unresolvable",
+                        "任务带 generation_spec_id 但执行器未装配规格解析器",
+                    )
+                spec_input = await self._resolve_input(task)
+                prompt = spec_input.prompt
+                model = spec_input.model_id or self._default_model
+                media_type = spec_input.media_type
+                size = spec_input.size
+            else:
+                prompt = await self._resolve_prompt(getattr(task, "prompt_ref", ""))
+                model = getattr(task, "model_adapter_ref", "") or self._default_model
+                media_type = self._media_type
+                size = self._size
         except PromptUnresolvableError as exc:
             logger.error("prompt unresolved for task %s: %s", task_id, exc)
             return _failed("prompt-unresolvable", str(exc))
+        except SpecUnresolvableError as exc:
+            logger.error("spec unresolved for task %s: %s", task_id, exc)
+            return _failed(exc.code, str(exc))
 
         request = GenerationRequest(
             task_id=task_id,
             prompt=prompt,
-            model=getattr(task, "model_adapter_ref", "") or self._default_model,
-            media_type=self._media_type,
-            size=self._size,
+            model=model,
+            media_type=media_type,
+            size=size,
         )
 
         try:
@@ -351,9 +376,7 @@ class StorageBackedGenerationExecutor:
                     intent.attempt_id,
                     exc,
                 )
-                if not await self._abandon_intent(
-                    task, intent, "content-integrity", task_id
-                ):
+                if not await self._abandon_intent(task, intent, "content-integrity", task_id):
                     return _failed(
                         "recovery-abandon-failed",
                         f"放弃损坏意图失败（attempt={intent.attempt_id}）",
@@ -362,9 +385,7 @@ class StorageBackedGenerationExecutor:
             except StorageError as exc:
                 # 无法判定（后端不可用 / 定位符损坏）：不做任何破坏性动作，
                 # 保留意图，交给后续重试。
-                logger.warning(
-                    "recovery: storage undetermined for task %s: %s", task_id, exc
-                )
+                logger.warning("recovery: storage undetermined for task %s: %s", task_id, exc)
                 return _failed(f"storage-undetermined-{type(exc).__name__}", str(exc))
 
             # 内容已读回并复核：沿用原 attempt_id 完成 T1，不重新调用模型。
@@ -389,9 +410,7 @@ class StorageBackedGenerationExecutor:
             )
             return GenerationOutcome(
                 result="SUCCEEDED",
-                evidence_ref=_clip(
-                    f"{intent.locator}|sha256={intent.sha256}|recovered"
-                ),
+                evidence_ref=_clip(f"{intent.locator}|sha256={intent.sha256}|recovered"),
             )
 
         return None

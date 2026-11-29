@@ -93,7 +93,7 @@ docs/          # 架构/ADR/runbook/SOP
 | 闸门 | 守什么 | 命令 | 覆盖边界（不能证明什么） |
 |---|---|---|---|
 | `ruff` | 风格与常见缺陷 | `ruff check .` | 不证明设计与边界正确 |
-| `mypy` | 类型契约 | `mypy packages services apps workers` | 不覆盖 `scripts/`、`tests/`（脚本与测试的类型错误不在闸门内） |
+| `mypy` | 类型契约 | `mypy $(python scripts/mypy_targets.py)` | 目标从 `architecture_check.LAYERS` 派生；不覆盖 `scripts/`、`tests/`（脚本与测试的类型错误不在闸门内） |
 | `pytest tests` | 行为正确性、负向路径、分层规则 | `pytest tests` | `tests/e2e/test_phase1_main_chain.py` 存在，但只覆盖项目/剧本/资产/QC/审批等**已实现段**，不代表 Scene→Generation→Delivery 全链通过；`tests/resilience` 已有故障传播用例，但不覆盖生产环境故障演练（见「未覆盖范围」） |
 | `freeze_manifest` | **契约冻结**：基线正文未变 + 十一类产物哈希一致 + 演进有据（名称全集 == 基线 ∪ 已批准修订） | `python scripts/freeze_manifest.py --check` | 不证明契约内容业务正确，只证明「符合 V2.0.5 且变更可追溯」 |
 | `contract_check` | 派生一致性：Action ↔ OpenAPI ↔ Schema ↔ 状态机 ↔ 事件 ↔ 债务台账 | `python scripts/contract_check.py` | 只证明派生文件互相自洽，**不能**证明符合基线（由 `freeze_manifest` 负责） |
@@ -112,7 +112,7 @@ docs/          # 架构/ADR/runbook/SOP
 
 | 要求 | 当前状态 |
 |---|---|
-| 密钥不进入交付包 | 未实现自动扫描 |
+| 密钥不进入交付包 | 已接入 CI：`scripts/secret_scan.py` 挂在 required 的 `contract-check` job；负向用例 `tests/unit/test_secret_scan.py` 覆盖陈旧豁免与命中规则 |
 | 高并发 / 故障恢复 | 有熔断、Outbox 重试；有可复现压测方案（`docs/perf/performance-acceptance-plan.md` + `scripts/perf/load_test.py`），但**实测证据待目标环境跑出报告** |
 | 字段级契约演进 | 已有字段级差异诊断（`contract_check` 的字段签名台账），但字段语义合理性仍需人工在 amendments 登记 |
 | Phase 1 生产闭环 | 未完成（见下） |

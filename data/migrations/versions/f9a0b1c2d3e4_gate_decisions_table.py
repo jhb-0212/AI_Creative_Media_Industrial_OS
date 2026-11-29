@@ -37,7 +37,7 @@ from packages.shared.db_grants import PROJECT_PLANNING, converge_statements
 from packages.shared.db_roles import domain_role
 from packages.shared.rls import tenant_scope_predicate
 from packages.shared.status_constraint import status_check
-from services.project_planning.domain.enums import NoLifecycleStatus
+from packages.shared.enums import NoLifecycleStatus
 
 revision: str = "f9a0b1c2d3e4"
 down_revision: str | Sequence[str] | None = "e8f9a0b1c2d3"
@@ -88,15 +88,11 @@ def _create_table() -> None:
         sa.Column("decided_by", sa.String(64), nullable=False),
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("gate_instance_id", sa.String(64), nullable=False, server_default=""),
-        sa.Column(
-            "constraint_snapshot_id", sa.String(128), nullable=False, server_default=""
-        ),
+        sa.Column("constraint_snapshot_id", sa.String(128), nullable=False, server_default=""),
         sa.Column("entry_criteria", sa.String(500), nullable=False, server_default=""),
         sa.Column("reason_code", sa.String(64), nullable=False, server_default=""),
         sa.Column("comment", sa.String(500), nullable=False, server_default=""),
-        sa.Column(
-            "required_artifacts", sa.String(500), nullable=False, server_default=""
-        ),
+        sa.Column("required_artifacts", sa.String(500), nullable=False, server_default=""),
         sa.Column("evidence_refs", JSONB, nullable=False, server_default="[]"),
         sa.Column("reviewers", JSONB, nullable=False, server_default="[]"),
         sa.Column("ruleset_version", sa.Integer(), nullable=False, server_default="1"),
@@ -134,8 +130,7 @@ def _create_indexes() -> None:
 def _enable_rls() -> None:
     op.execute(f"ALTER TABLE {_SCHEMA}.{_TABLE} ENABLE ROW LEVEL SECURITY")
     op.execute(
-        f"CREATE POLICY tenant_isolation_{_TABLE} ON {_SCHEMA}.{_TABLE} "
-        f"{_project_visibility()}"
+        f"CREATE POLICY tenant_isolation_{_TABLE} ON {_SCHEMA}.{_TABLE} {_project_visibility()}"
     )
     op.execute(f"ALTER TABLE {_SCHEMA}.{_TABLE} FORCE ROW LEVEL SECURITY")
 

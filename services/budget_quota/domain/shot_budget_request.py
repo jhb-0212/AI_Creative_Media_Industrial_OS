@@ -18,8 +18,8 @@ from typing import Any
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import ShotBudgetRequestStatus
-from services.project_planning.domain.state_machine import SHOT_BUDGET_REQUEST_LIFECYCLE
+from services.budget_quota.domain.enums import ShotBudgetRequestStatus
+from services.budget_quota.domain.state_machine import SHOT_BUDGET_REQUEST_LIFECYCLE
 
 _OWNER_MODULE = "budget-quota"
 
@@ -61,9 +61,7 @@ class ShotBudgetRequest(Entity):
             "requested_by",
         ):
             if _blank(getattr(self, name)):
-                raise DomainError(
-                    ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空"
-                )
+                raise DomainError(ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空")
         for name, max_len in (
             ("request_id", 64),
             ("project_id", 64),
@@ -87,9 +85,7 @@ class ShotBudgetRequest(Entity):
                 detail=f"amount_limit 必须是整数，实际为 {self.amount_limit!r}",
             )
         if self.amount_limit < 0:
-            raise DomainError(
-                ErrorRegistry.VALIDATION_ERROR, detail="amount_limit 不能为负"
-            )
+            raise DomainError(ErrorRegistry.VALIDATION_ERROR, detail="amount_limit 不能为负")
 
     def transition_to(
         self,

@@ -297,7 +297,7 @@ async def task_id(admin_sessionmaker) -> str:
                     (:eid, 'GenerationTask', 205, 1, 'REQUESTED',
                      'production_planning', :tid, now(), 'tester', now(),
                      :eid, :pid, :sid, :srid, 'route-1', 'adapter-1',
-                     'snapshot-1', 'budget-1', 'prompt-1')
+                     'snapshot-1', 'budget-1', 'inline:prompt-1')
                 """
             ),
             {
@@ -340,9 +340,7 @@ def _client(subject: str, roles: list[str]) -> AsyncClient:
     )
 
 
-async def _read_lease(
-    sessionmaker: async_sessionmaker, task_id: str
-) -> tuple[str, str]:
+async def _read_lease(sessionmaker: async_sessionmaker, task_id: str) -> tuple[str, str]:
     """回读任务状态与租约持有者（业务角色 + 测试作用域）。"""
     async with sessionmaker() as session:
         await set_test_scope(session)

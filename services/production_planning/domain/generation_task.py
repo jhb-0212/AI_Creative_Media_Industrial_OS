@@ -25,8 +25,8 @@ from uuid import UUID
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import GenerationTaskStatus
-from services.project_planning.domain.state_machine import (
+from services.production_planning.domain.enums import GenerationTaskStatus
+from services.production_planning.domain.state_machine import (
     GENERATION_PROCESS_ACTION,
     GENERATION_TASK_LIFECYCLE,
 )
@@ -55,6 +55,9 @@ class GenerationTask(Entity):
     constraint_snapshot_id: str = ""
     budget_ref: str = ""
     prompt_ref: str = ""
+    # 生成输入快照引用（ADR-R47）：内部字段，不进响应；与 prompt_ref 的等式由
+    # 领域层与库层 CHECK 双重保证（内联任务为 None）。
+    generation_spec_id: str | None = None
     status: GenerationTaskStatus = GenerationTaskStatus.REQUESTED
     # 租约三元组：谁持有、何时到期、领取过几次。第三项用于「同一任务被反复领取
     # 却始终失败」的识别——只看状态看不出是首次执行还是第 9 次崩。
@@ -83,9 +86,7 @@ class GenerationTask(Entity):
             "prompt_ref",
         ):
             if _blank(getattr(self, name)):
-                raise DomainError(
-                    ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空"
-                )
+                raise DomainError(ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空")
         for name, max_len in (
             ("generation_task_id", 64),
             ("project_id", 64),
@@ -102,6 +103,23 @@ class GenerationTask(Entity):
                     ErrorRegistry.VALIDATION_ERROR,
                     detail=f"{name} 长度超过上限 {max_len}",
                 )
+
+        if self.generation_spec_id:
+            if self.prompt_ref != f"genspec:{self.generation_spec_id}":
+                raise DomainError(
+                    ErrorRegistry.VALIDATION_ERROR,
+                    detail=(
+                        "prompt_ref 与 generation_spec_id 不一致：规格任务的引用必须是 "
+                        f"'genspec:{self.generation_spec_id}'，实际 {self.prompt_ref!r}"
+                    ),
+                )
+        elif not self.prompt_ref.startswith("inline:"):
+            raise DomainError(
+                ErrorRegistry.VALIDATION_ERROR,
+                detail=(
+                    f"无规格引用的任务只允许 inline 提示词，实际 prompt_ref={self.prompt_ref!r}"
+                ),
+            )
 
     def transition_to(
         self,
@@ -180,9 +198,7 @@ class GenerationTask(Entity):
         asset_version_id = (asset_version_id or "").strip()
         quality_profile_version = (quality_profile_version or "").strip()
         if not asset_version_id:
-            raise DomainError(
-                ErrorRegistry.VALIDATION_ERROR, detail="asset_version_id 不能为空"
-            )
+            raise DomainError(ErrorRegistry.VALIDATION_ERROR, detail="asset_version_id 不能为空")
         if not quality_profile_version:
             raise DomainError(
                 ErrorRegistry.VALIDATION_ERROR, detail="quality_profile_version 不能为空"
@@ -210,9 +226,7 @@ class GenerationTask(Entity):
         要根治的自报成功。
         """
         self.require_lease_owner(worker_id)
-        self.transition_to(
-            GenerationTaskStatus.AWAITING_ASSET_REGISTRATION, audit_ref, action
-        )
+        self.transition_to(GenerationTaskStatus.AWAITING_ASSET_REGISTRATION, audit_ref, action)
         self.lease_owner = ""
         self.lease_expires_at = None
         return self
@@ -233,9 +247,7 @@ class GenerationTask(Entity):
         if self.status is not GenerationTaskStatus.AWAITING_ASSET_REGISTRATION:
             raise DomainError(
                 ErrorRegistry.STATE_TRANSITION_DENIED,
-                detail=(
-                    f"任务当前为 {self.status.value}，只能从等待登记态接受回执终态"
-                ),
+                detail=(f"任务当前为 {self.status.value}，只能从等待登记态接受回执终态"),
             )
         self.attach_product_refs(asset_version_id, quality_profile_version)
         self.transition_to(target, audit_ref, action)
@@ -282,9 +294,7 @@ class GenerationTask(Entity):
             raise DomainError(
                 ErrorRegistry.STATE_TRANSITION_DENIED, detail="租约尚未到期，不可回收"
             )
-        self.transition_to(
-            GenerationTaskStatus.REQUESTED, audit_ref, GENERATION_PROCESS_ACTION
-        )
+        self.transition_to(GenerationTaskStatus.REQUESTED, audit_ref, GENERATION_PROCESS_ACTION)
         self.lease_owner = ""
         self.lease_expires_at = None
         return self
@@ -301,17 +311,18 @@ class GenerationTask(Entity):
                 "model_adapter_ref": self.model_adapter_ref,
                 "constraint_snapshot_id": self.constraint_snapshot_id,
                 "budget_ref": self.budget_ref,
-                "prompt_ref": self.prompt_ref,
                 "status": self.status.value,
                 "lease_owner": self.lease_owner,
                 "lease_expires_at": (
-                    self.lease_expires_at.isoformat()
-                    if self.lease_expires_at is not None
-                    else None
+                    self.lease_expires_at.isoformat() if self.lease_expires_at is not None else None
                 ),
                 "attempt_count": self.attempt_count,
                 "asset_version_id": self.asset_version_id,
                 "quality_profile_version": self.quality_profile_version,
+                # ``prompt_ref`` 与 ``generation_spec_id`` **不进** ``to_dict``：
+                # 二者都是内部引用，响应形状由冻结契约声明（契约已移除
+                # prompt_ref，也未登记 generation_spec_id）。Worker 通过仓储
+                # 读取，不依赖响应。
                 # 组织归属**不进** ``to_dict``：``GenerationTask`` 的响应形状由
                 # 冻结契约声明（契约里没有这个字段），加进去就是「先实现后补
                 # 契约」的字段漂移。它是内部事实，只随仓储映射与端口传递。

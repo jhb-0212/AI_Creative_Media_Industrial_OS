@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import AsyncIterator
 
@@ -68,14 +69,27 @@ async def set_test_scope(
     """
     from packages.shared.rls import set_session_scope
 
-    await set_session_scope(
-        executor, tenant_id=tenant_id, organization_id=organization_id
-    )
+    await set_session_scope(executor, tenant_id=tenant_id, organization_id=organization_id)
 
 
 @pytest.fixture(scope="session")
 def anyio_backend() -> str:
     return "asyncio"
+
+
+def pytest_collection_modifyitems(config, items) -> None:
+    """按路径自动打 unit / integration 标记，不改 200 个测试文件。
+
+    为什么用 collection hook 而不是逐文件 marker：手工 marker 的失效方式是
+    「漏加」——漏加的集成测试在本地无 PG 时仍然会连库并失败，而 CI 全量又能
+    通过，问题只在本地出现。路径是唯一不会漏的事实源。
+    """
+    for item in items:
+        path = str(getattr(item, "fspath", ""))
+        if f"{os.sep}tests{os.sep}integration{os.sep}" in path:
+            item.add_marker(pytest.mark.integration)
+        elif f"{os.sep}tests{os.sep}" in path:
+            item.add_marker(pytest.mark.unit)
 
 
 def make_test_token(
@@ -192,9 +206,7 @@ async def admin_sessionmaker() -> AsyncIterator[async_sessionmaker[AsyncSession]
     try:
         async with engine.connect() as conn:
             is_super = await conn.scalar(
-                text(
-                    "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
-                )
+                text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
             )
             assert is_super, (
                 "admin_sessionmaker 必须以超级用户连接（否则无法绕过 RLS，"
@@ -284,7 +296,5 @@ async def auth_client() -> AsyncClient:
     transport = ASGITransport(app=app)
     token = make_test_token()
     headers = {"Authorization": f"Bearer {token}"}
-    async with AsyncClient(
-        transport=transport, base_url="http://test", headers=headers
-    ) as c:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as c:
         yield c

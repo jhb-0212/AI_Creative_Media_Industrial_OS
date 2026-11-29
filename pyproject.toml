@@ -107,6 +107,12 @@ warn_redundant_casts = true
 asyncio_mode = "auto"
 testpaths = ["tests"]
 addopts = "-ra -q"
+# 测试分层：路径自动打标（tests/conftest.py 的 collection hook），不在 200 个
+# 文件里手工加 marker。CI 仍跑全量；本地可用 `-m unit` 先跑纯领域/契约用例。
+markers = [
+    "unit: 纯领域/契约/内存用例（不依赖真实 PostgreSQL/Redis）",
+    "integration: 依赖真实 PostgreSQL/Redis/对象存储的用例",
+]
 # 显式将项目根目录加入 sys.path，确保 services/apps 等顶层包在任意
 # 工作目录（含 CI 的 pip install -e 环境）下都能被 pytest 正确 import，
 # 不依赖 editable 安装的路径映射是否完整。

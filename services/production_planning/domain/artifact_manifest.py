@@ -20,8 +20,8 @@ from dataclasses import dataclass
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import ArtifactManifestStatus
-from services.project_planning.domain.state_machine import (
+from services.production_planning.domain.enums import ArtifactManifestStatus
+from services.production_planning.domain.state_machine import (
     ARTIFACT_MANIFEST_LIFECYCLE,
     GENERATION_PROCESS_ACTION,
 )
@@ -56,9 +56,7 @@ class ArtifactManifest(Entity):
         ):
             value = getattr(self, name)
             if _blank(value):
-                raise DomainError(
-                    ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空"
-                )
+                raise DomainError(ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空")
             if len(value) > max_len:
                 raise DomainError(
                     ErrorRegistry.VALIDATION_ERROR,

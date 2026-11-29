@@ -32,11 +32,11 @@ from packages.shared.db_grants import PROJECT_PLANNING, converge_statements
 from packages.shared.db_roles import domain_role
 from packages.shared.rls import tenant_scope_predicate
 from packages.shared.status_constraint import status_check
-from services.project_planning.domain.enums import (
+from packages.shared.enums import NoLifecycleStatus
+from services.budget_quota.domain.enums import ShotBudgetRequestStatus
+from services.production_planning.domain.enums import (
     GenerationTaskStatus,
-    NoLifecycleStatus,
     ProductionRouteStatus,
-    ShotBudgetRequestStatus,
 )
 
 revision: str = "e8f9a0b1c2d3"
@@ -175,12 +175,8 @@ def _create_indexes() -> None:
 def _enable_rls() -> None:
     for table in _TABLES:
         op.execute(f"ALTER TABLE {_SCHEMA}.{table} ENABLE ROW LEVEL SECURITY")
-        predicate = (
-            _tenant_visibility() if table == _LEDGER else _project_visibility(table)
-        )
-        op.execute(
-            f"CREATE POLICY tenant_isolation_{table} ON {_SCHEMA}.{table} {predicate}"
-        )
+        predicate = _tenant_visibility() if table == _LEDGER else _project_visibility(table)
+        op.execute(f"CREATE POLICY tenant_isolation_{table} ON {_SCHEMA}.{table} {predicate}")
         op.execute(f"ALTER TABLE {_SCHEMA}.{table} FORCE ROW LEVEL SECURITY")
 
 
@@ -195,9 +191,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     for table in _TABLES:
-        op.execute(
-            f"DROP POLICY IF EXISTS tenant_isolation_{table} ON {_SCHEMA}.{table}"
-        )
+        op.execute(f"DROP POLICY IF EXISTS tenant_isolation_{table} ON {_SCHEMA}.{table}")
         op.execute(f"ALTER TABLE {_SCHEMA}.{table} DISABLE ROW LEVEL SECURITY")
     for table in (_ROUTES, _TASKS, _REQUESTS):
         op.drop_index(

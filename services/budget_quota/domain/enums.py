@@ -28,6 +28,18 @@ class BudgetTransactionKind(str, Enum):
     REFUND = "REFUND"
 
 
+class ShotBudgetRequestStatus(str, Enum):
+    """单镜头预算申请的生命周期（R16-D3，两步审批）。
+
+    从 ``project_planning.domain.enums`` 迁入：申请对象、数据表与审批边都在
+    预算域，状态枚举必须跟对象走（F2）。
+    """
+
+    DRAFT = "DRAFT"  # 草稿：申请人已提交，待审批（创建即此态）
+    APPROVED = "APPROVED"  # 已批准：同一事务原子记账（终态）
+    REJECTED = "REJECTED"  # 已拒绝（终态）
+
+
 # 需要指回预留言本的种类：这两类没有 reservation_ref 就无从判断「释放的是哪一笔」。
 SETTLEMENT_KINDS: frozenset[BudgetTransactionKind] = frozenset(
     {BudgetTransactionKind.RELEASE, BudgetTransactionKind.REFUND}
@@ -39,4 +51,9 @@ def transaction_kind_values() -> list[str]:
     return sorted(kind.value for kind in BudgetTransactionKind)
 
 
-__all__ = ["SETTLEMENT_KINDS", "BudgetTransactionKind", "transaction_kind_values"]
+__all__ = [
+    "SETTLEMENT_KINDS",
+    "BudgetTransactionKind",
+    "ShotBudgetRequestStatus",
+    "transaction_kind_values",
+]

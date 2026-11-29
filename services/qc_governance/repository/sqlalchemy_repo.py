@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
-from services.project_planning.domain.enums import NoLifecycleStatus
+from packages.shared.enums import NoLifecycleStatus
 from services.qc_governance.domain.gate_decision import GateDecision
 from services.qc_governance.repository.orm import GateDecisionModel
 

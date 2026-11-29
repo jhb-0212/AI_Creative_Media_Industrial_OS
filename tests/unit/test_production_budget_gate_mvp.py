@@ -17,23 +17,23 @@ from uuid import uuid4
 import pytest
 
 from packages.errors.error_codes import DomainError
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.in_memory import InMemoryOutboxWriter, InMemoryRepository
 from packages.shared.quality_profile import UNIFIED_HIGH_QUALITY
 from services.budget_quota.domain.budget_ledger import BudgetLedger
+from services.budget_quota.domain.enums import ShotBudgetRequestStatus
 from services.budget_quota.service.budget_service import BudgetService
+from services.production_planning.domain.enums import (
+    GenerationTaskStatus,
+    ProductionRouteStatus,
+)
 from services.production_planning.domain.production_route import ProductionRoute
+from services.production_planning.domain.state_machine import (
+    PRODUCTION_ROUTE_SELECT_ACTION,
+)
 from services.production_planning.service.generation_service import GenerationService
 from services.production_planning.service.production_route_service import (
     ProductionRouteService,
-)
-from services.project_planning.domain.enums import (
-    GenerationTaskStatus,
-    NoLifecycleStatus,
-    ProductionRouteStatus,
-    ShotBudgetRequestStatus,
-)
-from services.project_planning.domain.state_machine import (
-    PRODUCTION_ROUTE_SELECT_ACTION,
 )
 from services.qc_governance.domain.gate_decision import GateDecision
 from services.qc_governance.service.gate_service import GateService
@@ -67,10 +67,7 @@ def test_production_route_to_dict_matches_schema_keys() -> None:
     必须精确等于它的 required 集合（本对象全部属性均必填）。
     """
     schema_path = (
-        Path(__file__).resolve().parents[2]
-        / "contracts"
-        / "schemas"
-        / "object_schemas.schema.json"
+        Path(__file__).resolve().parents[2] / "contracts" / "schemas" / "object_schemas.schema.json"
     )
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     route_schema = schema["definitions"]["ProductionRoute"]
@@ -87,9 +84,7 @@ def test_production_route_to_dict_matches_schema_keys() -> None:
 
 def test_production_route_revoke_edge_owned_by_select() -> None:
     route = _route()
-    route.transition_to(
-        ProductionRouteStatus.REVOKED, "audit-1", PRODUCTION_ROUTE_SELECT_ACTION
-    )
+    route.transition_to(ProductionRouteStatus.REVOKED, "audit-1", PRODUCTION_ROUTE_SELECT_ACTION)
     assert route.status is ProductionRouteStatus.REVOKED
     assert route.entity_version == 2
 
@@ -139,7 +134,7 @@ async def test_generation_request_stays_requested() -> None:
         model_adapter_ref="adapter-1",
         constraint_snapshot_id="snap-1",
         budget_ref="budget-1",
-        prompt_ref="prompt-1",
+        prompt_ref="inline:prompt-1",
         created_by="director",
         tenant_id=_TENANT,
     )
@@ -170,7 +165,7 @@ async def test_generation_request_event_is_not_a_transition_fact() -> None:
         model_adapter_ref="adapter-1",
         constraint_snapshot_id="snap-1",
         budget_ref="budget-1",
-        prompt_ref="prompt-1",
+        prompt_ref="inline:prompt-1",
         created_by="director",
         tenant_id=_TENANT,
     )
@@ -225,7 +220,7 @@ async def test_task_freezes_route_quality_profile_at_creation() -> None:
         model_adapter_ref="adapter-1",
         constraint_snapshot_id="snap-1",
         budget_ref="budget-1",
-        prompt_ref="prompt-1",
+        prompt_ref="inline:prompt-1",
         created_by="director",
         tenant_id=_TENANT,
     )
@@ -247,7 +242,7 @@ async def test_task_freezes_route_quality_profile_at_creation() -> None:
             model_adapter_ref="adapter-1",
             constraint_snapshot_id="snap-1",
             budget_ref="budget-1",
-            prompt_ref="prompt-1",
+            prompt_ref="inline:prompt-1",
             created_by="director",
             tenant_id=_TENANT,
         )
@@ -278,7 +273,7 @@ async def test_task_rejects_route_from_another_project() -> None:
             model_adapter_ref="adapter-1",
             constraint_snapshot_id="snap-1",
             budget_ref="budget-1",
-            prompt_ref="prompt-1",
+            prompt_ref="inline:prompt-1",
             created_by="director",
             tenant_id=_TENANT,
         )

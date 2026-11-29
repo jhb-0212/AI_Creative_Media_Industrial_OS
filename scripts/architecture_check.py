@@ -60,9 +60,7 @@ LAYERS: tuple[str, ...] = (
 )
 
 # 非代码层目录：测试、脚本、契约、基础设施等，不参与分层判定。
-NON_LAYER_DIRS = frozenset(
-    {"tests", "scripts", "contracts", "docs", "data", "infra", "alembic"}
-)
+NON_LAYER_DIRS = frozenset({"tests", "scripts", "contracts", "docs", "data", "infra", "alembic"})
 
 
 @dataclass(frozen=True)
@@ -119,13 +117,6 @@ PLATFORM_SERVICE_DEPENDENCIES: dict[str, str] = {
     "services.identity_access": (
         "鉴权平台能力（require_role 依赖）：每个服务的路由都要挂授权，不属于领域数据耦合。"
         "所有服务都自己实现一遍鉴权依赖才是真正的重复；若将来下沉到 packages/identity，"
-        "本条目必须删除"
-    ),
-    "services.project_planning": (
-        "生命周期内核共享（R16 生产链 / 预算 / QC 新服务复用）：状态推进唯一入口"
-        " advance_status / save_versioned_entity、各对象状态枚举与边表当前托管在 project_planning 域；"
-        "新服务只复用这套乐观锁 + 事件落库序列与类型定义，数据表仍归各服务自有 schema"
-        "（14.2 数据所有权未跨库）。待该内核下沉 packages/（或按服务拆分自有 enums/state_machine）后，"
         "本条目必须删除"
     ),
 }
@@ -411,9 +402,7 @@ def check_process_isolation(imports: list[ImportRecord]) -> list[Violation]:
         if forbidden is None:
             continue
         for target in forbidden:
-            if record.target_module == target or record.target_module.startswith(
-                target + "."
-            ):
+            if record.target_module == target or record.target_module.startswith(target + "."):
                 violations.append(
                     Violation(
                         rule="R4 进程边界隔离",
@@ -469,9 +458,7 @@ def check_kernel_persistence_isolation(imports: list[ImportRecord]) -> list[Viol
         if len(parts) < 3 or parts[2] not in KERNEL_SUBPACKAGES:
             continue
         for library in PERSISTENCE_LIBRARIES:
-            if record.target_module == library or record.target_module.startswith(
-                library + "."
-            ):
+            if record.target_module == library or record.target_module.startswith(library + "."):
                 violations.append(
                     Violation(
                         rule="R5 内核持久化隔离",
@@ -563,7 +550,9 @@ def _strongly_connected(graph: dict[str, set[str]]) -> list[list[str]]:
     return components
 
 
-def check_import_cycles(root: Path = ROOT, imports: list[ImportRecord] | None = None) -> list[Violation]:
+def check_import_cycles(
+    root: Path = ROOT, imports: list[ImportRecord] | None = None
+) -> list[Violation]:
     """模块导入期存在环 → 违规（惰性导入不计，见模块 docstring 的 R3 说明）。"""
     records = imports if imports is not None else collect_imports(root)
     graph = _module_graph(root, records)

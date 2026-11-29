@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
 from packages.shared.unit_of_work import UnitOfWork
 from services.budget_quota.repository.sqlalchemy_repos import (
     SqlAlchemyBudgetLedgerRepository,
@@ -30,9 +31,6 @@ from services.identity_access.deps import (
     get_budget_quota_tenant_uow,
     require_resource_role,
     require_role,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
 )
 
 router = APIRouter(prefix="/shot-budget-requests", tags=["shot-budget"])

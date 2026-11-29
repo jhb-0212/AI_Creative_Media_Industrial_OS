@@ -21,8 +21,8 @@ from typing import Any
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import ProductionRouteStatus
-from services.project_planning.domain.state_machine import PRODUCTION_ROUTE_LIFECYCLE
+from services.production_planning.domain.enums import ProductionRouteStatus
+from services.production_planning.domain.state_machine import PRODUCTION_ROUTE_LIFECYCLE
 
 _OWNER_MODULE = "production-planning"
 
@@ -65,9 +65,7 @@ class ProductionRoute(Entity):
             "basis_ref",
         ):
             if _blank(getattr(self, name)):
-                raise DomainError(
-                    ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空"
-                )
+                raise DomainError(ErrorRegistry.VALIDATION_ERROR, detail=f"{name} 不能为空")
         for name, max_len in (
             ("route_id", 64),
             ("project_id", 64),

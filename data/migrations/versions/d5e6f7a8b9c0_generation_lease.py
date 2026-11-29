@@ -34,7 +34,7 @@ import sqlalchemy as sa
 from alembic import op
 
 from packages.shared.status_constraint import status_check_sql
-from services.project_planning.domain.enums import GenerationTaskStatus
+from services.production_planning.domain.enums import GenerationTaskStatus
 
 revision: str = "d5e6f7a8b9c0"
 down_revision: str | Sequence[str] | None = "a0b1c2d3e4f5"

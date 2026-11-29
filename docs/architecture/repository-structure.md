@@ -1,12 +1,14 @@
 # AI 影视工业化生产平台 · 仓库目录设计（GitHub monorepo）
 
 > 仓库地址：https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS.git
-> 仓库名：AI_Creative_Media_Industrial_OS（当前为空仓库，待初始化）
+> 仓库名：AI_Creative_Media_Industrial_OS（已实现模块化单体，非空仓库；空壳目录见状态登记）
 > 权威基线：`docs/baseline/AI影视工业化生产平台V2.0.5.md`（AFS-ARCH-MASTER-V2.0.5；唯一副本，受冻结清单哈希校验）
 > 权威依据：第 1.4 六层架构 / 1.5 部署建议 / 1.6 技术基线 / 第 14 章工程目录与数据所有权 / 17.11 目录建议 / ADR-009
 > 设计原则：不屎山框架、不屎山代码、高并发/高流量/高标准、全程 AI 辅助开发
 
 ---
+
+> 空壳目录状态以 `docs/architecture/empty-directory-register.md` 为准；目录存在 ≠ 能力已实现。
 
 ## 1. 仓库形态决策
 
@@ -48,26 +50,26 @@ AI_Creative_Media_Industrial_OS/         # GitHub 仓库根（monorepo，与仓�
 │   ├── model-gateway/                  #   模型网关：Provider/ModelInvocation
 │   ├── identity-access/                #   鉴权：Principal/Role/CapabilityToken
 │   ├── budget-quota/                   #   预算/配额：CostLedger/Forecast
-│   ├── memory-learning/                #   记忆/学习：Memory/Canon Index（Phase 2+）
-│   └── observability/                  #   可观测：指标/追踪/告警聚合
+│   ├── memory-learning/                #   ROADMAP（空壳）：Memory/Canon Index（Phase 2+）
+│   └── observability/                  #   ROADMAP（空壳）：指标/追踪/告警聚合
 │
 ├── workers/                            # 异步执行层（独立进程，消费 Outbox 事件）
 │   ├── generation/                     #   图像/视频/音频生成（模型网关）
 │   ├── qc/                             #   自动检测与 QCReport
-│   ├── delivery/                       #   交付/DeliveryManifest
-│   └── notifications/                  #   飞书/邮件/站内通知
+│   ├── delivery/                       #   ROADMAP（空壳）：DeliveryManifest
+│   └── notifications/                  #   ROADMAP（空壳）：飞书/邮件/站内通知
 │
-├── agents/                             # Agent 运行时（Skills 契约执行）
-│   ├── runtime/                        #   Agent 执行运行时
-│   ├── planners/                       #   规划器
-│   └── evaluators/                     #   评估器
+├── agents/                             # ROADMAP（空壳，Phase 2 预留；见 TC-6）
+│   ├── runtime/                        #   ROADMAP（空壳）
+│   ├── planners/                       #   ROADMAP（空壳）
+│   └── evaluators/                     #   ROADMAP（空壳）
 │
 ├── adapters/                           # 外部适配层（只处理外部系统差异）
-│   ├── image_models/                   #   图像模型
-│   ├── video_models/                   #   视频模型
-│   ├── audio_models/                   #   音频模型
-│   ├── blocking/                       #   Blender/Three.js/UE 白模
-│   ├── external_tool/                  #   外部专业工具（剪映/Premiere/达芬奇）
+│   ├── image_models/                   #   ROADMAP（空壳）
+│   ├── video_models/                   #   ROADMAP（空壳）
+│   ├── audio_models/                   #   ROADMAP（空壳）
+│   ├── blocking/                       #   ROADMAP（空壳）：Blender/Three.js/UE 白模
+│   ├── external_tool/                  #   ROADMAP（空壳）：剪映/Premiere/达芬奇
 │   └── storage/                        #   S3 兼容对象存储
 │
 ├── contracts/                          # 契约层（Phase 0 冻结产物，单一事实源）

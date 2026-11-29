@@ -25,7 +25,7 @@ from adapters.storage.ports import (
 from packages.errors.error_codes import DomainError
 from packages.shared.storage_locator import build_locator
 from services.production_planning.domain.artifact_manifest import ArtifactManifest
-from services.project_planning.domain.enums import ArtifactManifestStatus
+from services.production_planning.domain.enums import ArtifactManifestStatus
 from workers.generation.executor import (
     GeneratedArtifact,
     PreparedIntent,
@@ -51,9 +51,7 @@ class _FakeStorage:
         self._get_error = get_error
         self.puts: list[str] = []
 
-    async def put(
-        self, *, data: bytes, media_type: str, expected_sha256: str = ""
-    ) -> StoredObject:
+    async def put(self, *, data: bytes, media_type: str, expected_sha256: str = "") -> StoredObject:
         digest = hashlib.sha256(data).hexdigest()
         locator = build_locator(digest, "png" if media_type == "image/png" else "bin")
         self._objects[locator] = data
