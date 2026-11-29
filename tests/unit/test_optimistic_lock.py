@@ -16,6 +16,7 @@ import pytest
 
 from packages.errors.error_codes import DomainError
 from packages.identity.principal import Principal
+from packages.shared.transition import save_versioned_entity
 from services.project_planning.domain.episode import Episode
 from services.project_planning.domain.script import ScriptRevision
 from services.project_planning.repository._versioning import (
@@ -235,3 +236,43 @@ async def test_concurrent_modification_error_carries_code() -> None:
     assert err.error_code.code == "CONCURRENT_MODIFICATION"
     assert err.error_code.http_status == 409
     assert err.error_code.retryable is True
+
+
+async def test_save_versioned_entity_restores_memory_on_conflict() -> None:
+    """非状态版本变更冲突时，内存聚合必须回到 mutation 前。"""
+    script = ScriptRevision(
+        entity_id="scr_versioned",
+        project_id="proj_v",
+        episode_ref="EP001",
+        title="原始标题",
+        created_by="u",
+        tenant_id=_TENANT,
+    )
+
+    class _AlwaysConflictRepository:
+        async def save(self, entity, expected_version: int) -> None:  # type: ignore[no-untyped-def]
+            raise ConcurrentModificationError(entity.entity_id, expected_version)
+
+    def _mutate(audit_ref: str, owner_action: str) -> None:
+        script.title = "冲突前的标题"
+        script.entity_version += 1
+
+    with pytest.raises(DomainError) as exc_info:
+        await save_versioned_entity(
+            script,
+            mutation=_mutate,
+            audit_ref="audit://test",
+            repository=_AlwaysConflictRepository(),  # type: ignore[arg-type]
+            outbox_writer=_RecordingOutboxWriter(),
+            aggregate_type="ScriptRevision",
+            aggregate_id=script.entity_id,
+            event_type="SCRIPT_REVISION_UPDATED",
+            tenant_id=_TENANT,
+            payload={},
+            owner_action="EDIT",
+            conflict_detail="并发冲突",
+        )
+
+    assert exc_info.value.error_code.code == "CONCURRENT_MODIFICATION"
+    assert script.title == "原始标题"
+    assert script.entity_version == 1

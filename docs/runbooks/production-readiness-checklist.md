@@ -5,14 +5,14 @@
 > 没有证据就留空——"看起来实现了"不等于"验收通过"。这与工程铁律一致：
 > **没有证据就不宣称一致，没有通道就不伪造一致**。
 >
-> CI 4/4 全绿**不等于**生产准入通过：CI 证明代码正确性与静态治理，
+> CI 6/6 全绿**不等于**生产准入通过：CI 证明代码正确性与静态治理，
 > 不证明目标环境的并发承载、故障恢复与数据可靠性。
 
 ## 一、当前事实基线（核实于 2026-11-21）
 
 | 项 | 事实 | 来源 |
 |---|---|---|
-| CI | 4/4 success（lint-and-test / contract-check / permission-negative-tests / image-build） | `.github/workflows/ci.yml` |
+| CI | 6/6 success（lint-and-test / fresh-cluster-bootstrap / contract-check / permission-negative-tests / image-build / security-scan） | `.github/workflows/ci.yml` |
 | Phase 1 主链 | 契约 ACTIVE ≠ 代码已实现 ≠ 集成通过 ≠ 生产验收 | README「阶段状态」 |
 | E2E | `tests/e2e/test_phase1_main_chain.py` 只覆盖已实现段，Scene→Generation→Delivery 全链未证明 | README 测试口径 |
 | 高并发 | 有方案 + 脚本（`docs/perf/performance-acceptance-plan.md` + `scripts/perf/load_test.py`），缺目标环境实测报告 | README |
@@ -33,7 +33,7 @@
 ### B. 运行可靠性（需目标环境，均未勾选）
 
 - [ ] **B1 目标并发 / 峰值 / 持续运行实测报告** — 证据要求：目标环境下的压测报告（并发数、峰值 QPS、持续时长、P99 延迟、错误率）；有方案脚本但无实测，**未勾选**。
-- [ ] **B2 Redis 故障演练** — 证据要求：Redis 宕机/超时场景下系统 fail-closed 或降级行为实测 + 恢复验证，**未勾选**。
+- [ ] **B2 Redis 故障演练** — 证据要求：Redis 宕机/超时场景下系统 fail-closed 或降级行为实测 + 恢复验证。**本机单机演练已执行（2026-11-18，见 `docs/perf/performance-acceptance-plan.md:114`：限流 fail-open、恢复后一致）；目标环境演练未执行，故不勾选。**
 - [ ] **B3 数据库故障演练** — 证据要求：DB 断连/慢查询场景下的行为与恢复实测，**未勾选**。
 - [ ] **B4 Outbox / Worker 故障演练** — 证据要求：消息投递失败、Worker 崩溃后任务补偿与不丢不重的实测，**未勾选**。
 - [ ] **B5 备份恢复与数据一致性** — 证据要求：目标环境备份恢复演练 + 恢复后数据一致性校验报告，**未勾选**。

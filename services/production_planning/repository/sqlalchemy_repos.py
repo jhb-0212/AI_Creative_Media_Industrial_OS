@@ -27,6 +27,21 @@ from services.production_planning.repository.orm import (
     ProductionRouteModel,
 )
 
+# 跨域只读投影的列签名：查询列与 `packages/shared/db_grants.py` 的
+# `production_planning_role` SELECT 授权列必须同源。新增/改名时先改这里，
+# 再同步迁移与授权；`tests/unit/test_shot_spec_projection_signature.py` 负责钉死。
+SHOT_SPEC_SELECT_COLUMNS: tuple[str, ...] = (
+    "entity_id",
+    "project_id",
+    "shot_revision_id",
+    "aspect_ratio",
+    "camera_path",
+    "subject_paths",
+    "shot_size_changes",
+    "locked_dimensions",
+    "status",
+)
+
 
 def _route_to_orm(route: ProductionRoute) -> ProductionRouteModel:
     return ProductionRouteModel(
@@ -425,10 +440,8 @@ class SqlAlchemyGenerationTaskRepository:
         因此这里不需要「取最新」的排序策略——「最新」在存在唯一约束时是个
         伪问题。显式按 project/tenant 过滤，不依赖 RLS 单独兜底。
         """
-        sql = """
-            SELECT entity_id, project_id, shot_revision_id, aspect_ratio,
-                   camera_path, subject_paths, shot_size_changes,
-                   locked_dimensions, status
+        sql = f"""
+            SELECT {", ".join(SHOT_SPEC_SELECT_COLUMNS)}
               FROM project_planning.shot_specs
              WHERE project_id = :project_id
                AND shot_revision_id = :shot_revision_id

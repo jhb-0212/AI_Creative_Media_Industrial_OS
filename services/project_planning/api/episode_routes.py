@@ -26,16 +26,8 @@ from services.identity_access.deps import (
     require_resource_role,
     require_role,
 )
+from services.project_planning.composition import build_episode_service
 from services.project_planning.domain.enums import EpisodeStatus
-from services.project_planning.repository.episode_sqlalchemy_repo import (
-    SqlAlchemyEpisodeRepository,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
-)
-from services.project_planning.repository.sqlalchemy_repo import (
-    SqlAlchemyProjectRepository,
-)
 from services.project_planning.service.episode_service import EpisodeService
 
 router = APIRouter(prefix="/episodes", tags=["episode-management"])
@@ -63,14 +55,8 @@ class ChangeEpisodeStatusRequest(BaseModel):
 
 
 def _build_service(session: AsyncSession) -> EpisodeService:
-    """服务装配：RLS 会话 + episode/project 仓储端口 + Outbox 写入端口。"""
-    episode_repository = SqlAlchemyEpisodeRepository(session)
-    project_repository = SqlAlchemyProjectRepository(session)
-    return EpisodeService(
-        episode_repository,
-        project_repository,
-        SqlAlchemyOutboxWriter(session),
-    )
+    """服务装配交给服务组合入口，路由不直接认识仓储实现。"""
+    return build_episode_service(session)
 
 
 def _get_service(uow: UnitOfWork = Depends(get_project_tenant_uow)) -> EpisodeService:

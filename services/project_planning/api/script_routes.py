@@ -31,18 +31,7 @@ from services.identity_access.deps import (
     require_resource_role,
     require_role,
 )
-from services.project_planning.repository.episode_sqlalchemy_repo import (
-    SqlAlchemyEpisodeRepository,
-)
-from services.project_planning.repository.script_sqlalchemy_repo import (
-    SqlAlchemyScriptRepository,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
-)
-from services.project_planning.repository.sqlalchemy_repo import (
-    SqlAlchemyProjectRepository,
-)
+from services.project_planning.composition import build_script_service
 from services.project_planning.service.script_service import ScriptService
 
 router = APIRouter(prefix="/scripts", tags=["script-management"])
@@ -62,21 +51,8 @@ class ImportScriptRequest(BaseModel):
 
 
 def _build_service(session: AsyncSession) -> ScriptService:
-    """服务装配：RLS 会话 + 三个仓储端口 + Outbox 写入端口注入。
-
-    归属验证需要 ProjectRepository（验证项目存在）与 EpisodeRepository
-    （验证集数归属）；审计事件经 OutboxWriter 端口与状态变更同事务写入。
-    """
-    script_repository = SqlAlchemyScriptRepository(session)
-    project_repository = SqlAlchemyProjectRepository(session)
-    episode_repository = SqlAlchemyEpisodeRepository(session)
-    outbox_writer = SqlAlchemyOutboxWriter(session)
-    return ScriptService(
-        script_repository,
-        project_repository,
-        episode_repository,
-        outbox_writer,
-    )
+    """服务装配交给服务组合入口，路由不直接认识仓储实现。"""
+    return build_script_service(session)
 
 
 def _get_service(uow: UnitOfWork = Depends(get_project_tenant_uow)) -> ScriptService:

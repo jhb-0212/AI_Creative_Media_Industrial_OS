@@ -26,7 +26,6 @@ dependencies = [
     "asyncpg>=0.29",
     "alembic>=1.13",
     "redis>=5.0",
-    "temporalio>=1.6",
     "opentelemetry-api>=1.24",
     "opentelemetry-sdk>=1.24",
     "opentelemetry-instrumentation-fastapi>=0.45",
@@ -43,6 +42,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Temporal 尚未进入运行路径（ADR-R44：只保留 SDK 依赖、不启服务）。
+# 把它留在核心依赖会让所有镜像背安装面/CVE，却没有一个 import；改为显式
+# optional extra，未来真采用时再 `pip install .[temporal]`。
+temporal = ["temporalio>=1.6"]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",

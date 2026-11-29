@@ -259,11 +259,19 @@ async def save_versioned_entity(
     领域层据此判定动作归属；落库与事件同处调用方事务，不可能只成功一半。
     """
     expected_version = entity.entity_version
-    mutation(audit_ref, owner_action)
+    # 与 advance_status 同一不变量：mutation 之后任何失败都必须把聚合恢复到调用前，
+    # 否则调用方在捕获 ConcurrentModificationError 后拿到的对象比库里更前进。
+    before: dict[str, Any] = dict(vars(entity))
     try:
-        await repository.save(entity, expected_version)
-    except ConcurrentModificationError as exc:
-        raise DomainError(ErrorRegistry.CONCURRENT_MODIFICATION, detail=conflict_detail) from exc
+        mutation(audit_ref, owner_action)
+        try:
+            await repository.save(entity, expected_version)
+        except ConcurrentModificationError as exc:
+            vars(entity).update(before)
+            raise DomainError(ErrorRegistry.CONCURRENT_MODIFICATION, detail=conflict_detail) from exc
+    except BaseException:
+        vars(entity).update(before)
+        raise
     outbox_writer.record(
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,

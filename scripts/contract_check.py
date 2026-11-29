@@ -359,6 +359,60 @@ def check_action_openapi_consistency() -> bool:
     return True
 
 
+def check_action_role_keys() -> bool:
+    """校验 `allowed_roles` 只含 principal_roles.yaml 登记的真实角色键。
+
+    `allowed_principals` 是兼容字段，允许人类可读说明；`allowed_roles` 是
+    机器可执行字段，必须能在 JWT `roles` claim 中命中。两条规则分开后，
+    “对应 Gate 授权人类职责主体”这类描述句就不能再被解析成角色名。
+    """
+    ar = load_yaml_mapping(CONTRACTS / "action_registry" / "action_registry.yaml")
+    catalog_path = CONTRACTS / "action_registry" / "principal_roles.yaml"
+    if not catalog_path.exists():
+        print(f"[FAIL] 缺少业务角色目录: {catalog_path}")
+        return False
+    catalog = load_yaml_mapping(catalog_path)
+    raw_roles = catalog.get("roles")
+    if not isinstance(raw_roles, list) or not all(
+        isinstance(role, str) and role.strip() for role in raw_roles
+    ):
+        print("[FAIL] principal_roles.yaml 的 roles 必须是非空字符串列表")
+        return False
+    known = {role.strip() for role in raw_roles}
+    if len(known) != len(raw_roles):
+        print("[FAIL] principal_roles.yaml 存在重复角色键")
+        return False
+
+    problems: list[str] = []
+    used = 0
+    for idx, action in enumerate(ar.get("actions", [])):
+        if not isinstance(action, dict):
+            continue
+        key = action.get("action_key") or f"actions[{idx}]"
+        raw = action.get("allowed_roles")
+        if raw is None:
+            continue
+        used += 1
+        if not isinstance(raw, list) or not all(
+            isinstance(role, str) and role.strip() for role in raw
+        ):
+            problems.append(f"{key}: allowed_roles 必须是非空字符串列表")
+            continue
+        roles = [role.strip() for role in raw]
+        if len(roles) != len(set(roles)):
+            problems.append(f"{key}: allowed_roles 存在重复角色")
+        unknown = sorted(set(roles) - known)
+        if unknown:
+            problems.append(f"{key}: allowed_roles 含未登记角色 {unknown}")
+
+    if problems:
+        for problem in problems:
+            print(f"[FAIL] {problem}")
+        return False
+    print(f"[PASS] Action Registry 角色键一致：{used} 个 action 使用 allowed_roles")
+    return True
+
+
 # --------------------------------------------------------------------------- #
 # 运行时 ↔ 契约覆盖（契约不再只是纸面自洽）
 # --------------------------------------------------------------------------- #
@@ -3873,6 +3927,7 @@ def main() -> int:
         ok &= check_state_machines()
         ok &= check_phase_map_against_baseline()
         ok &= check_action_openapi_consistency()
+        ok &= check_action_role_keys()
         ok &= check_runtime_contract_coverage()
         ok &= check_implemented_resource_schemas()
         ok &= check_active_resource_schemas()

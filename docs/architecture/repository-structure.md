@@ -153,7 +153,7 @@ apps ──▶ services ──▶ (领域模型/仓储)
   新增顶层代码目录必须在规则表登记，否则闸门 R0 直接报红。
 - **apps 是薄层**：只做协议适配（HTTP 鉴权、请求校验、DTO 转换），业务逻辑全部下沉到 services。
 - **services 是内核**：每个模块拥有明确数据写权限（14.2 所有权矩阵），跨模块只经 API/命令 + Outbox 事件，禁止共享 ORM Model 直写他表。
-- **workers 消费事件**：通过 Outbox 模式保证事务一致性，消费者 Inbox 去重、幂等。
+- **workers 消费事件**：通过 Outbox 模式保证事务一致性；当前 2 个消费者家族在 handler 内做幂等（`enqueue_idempotently` + 唯一约束 + SAVEPOINT），**没有通用 Inbox 表**。消费者家族 ≥3 且重复幂等代码明显时再抽通用 Inbox。
 - **adapters 不写权威状态**：只处理外部系统差异，回传结果进入平台资产暂存与验证。
 - **contracts 是单一事实源**：代码从契约派生，CI 校验契约与实现一致（不重复维护两份）。
 
@@ -166,10 +166,10 @@ apps ──▶ services ──▶ (领域模型/仓储)
 | project-planning | Project/Episode/Scene/Shot/ShotRevision/ConstraintPack/Intent/ShotSpec | Project API、Intent API、ShotChanged Event |
 | blocking-service | PrevizVersion/CameraRig/ControlSignalAsset 元数据 | Previz API、ControlSignal Events |
 | creative-exploration | CreativeProposal/ExplorationRun/CreativeDecision/Pattern | Proposal API、Exploration Events |
-| orchestrator | WorkflowRun/Task/Dependency/GateInstance/Outbox | Command API、Task/Gate Events |
+| orchestrator | `PLANNED`：WorkflowRun/Task/Dependency/GateInstance；当前 `services/orchestrator` 为空壳，GateInstance 未实现 | Command API、Task/Gate Events（PLANNED） |
 | asset-service | Asset/AssetVersion/Manifest/Storage Metadata | Asset API、AssetVersionCreated Event |
-| model-gateway | Provider/ModelCapability/ModelInvocation/ProviderJob | Submit/Status API、Invocation Events |
-| qc-governance | QCReport/DetectorRegistry/Benchmark/QualityProfile/RightsCase/Override | Evaluate API、Gate Events |
+| model-gateway | `PLANNED`：Provider/ModelCapability/ModelInvocation/ProviderJob；当前只有 `adapters/model_gateway` 传输层，无服务层账本 | Submit/Status API、Invocation Events（PLANNED） |
+| qc-governance | QCReport/Benchmark/QualityProfile/RightsCase/Override；运行时检测器注册表在 `workers/qc/detectors.py`（`DEFAULT_DETECTORS`，报告按 name/version 记账） | Evaluate API、Gate Events |
 | memory-learning | Memory/Canon Index/MemoryVersion/Feedback | Memory Query/Write API |
 | budget-quota | CostLedger/Forecast/Capacity Snapshot/RCA/SLO | Forecast/RCA API、Operational Events |
 | identity-access | Principal/Role/Policy/CapabilityToken/EscalationRequest/Audit | Capability API、Audit API |
@@ -186,9 +186,9 @@ apps ──▶ services ──▶ (领域模型/仓储)
 | 主数据库 | PostgreSQL | data/migrations（独立 Schema） |
 | 文件存储 | S3 兼容对象存储 | adapters/storage |
 | 缓存/限流/短队列 | Redis | packages/shared + infra |
-| 持久化工作流 | Temporal | workers/ + services/orchestrator |
-| 异步事件 | RabbitMQ/NATS/Kafka（Outbox） | services/orchestrator/outbox |
-| 生成执行 | 自研兼容模型网关 + 模型 Adapter | adapters/ |
+| 持久化工作流 | Temporal（`PLANNED`，ADR-R44 明确不启服务；核心依赖已移 optional extra） | workers/ + services/orchestrator（未实现） |
+| 异步事件 | RabbitMQ/NATS/Kafka（`PLANNED`）；当前实现是 PostgreSQL Outbox | `packages/shared/outbox.py` + `workers/relay` + `services/outbox_ops` |
+| 生成执行 | 模型 Adapter（`adapters/model_gateway`）；服务层 ModelInvocation 账本待建 | adapters/ |
 | 可观测 | OpenTelemetry | packages/telemetry |
 
 ---

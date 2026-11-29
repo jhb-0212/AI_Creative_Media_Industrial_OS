@@ -250,7 +250,7 @@ async def test_same_project_asset_passes_scope_guard_and_leaves_verified_evidenc
 
     assert_asset_within_task_scope(task, asset)  # 不抛即通过
 
-    findings = await insp._check(task, asset)
+    findings = await insp._run_detectors(task, asset)
     scope = next(f for f in findings if f["check"] == "project_scope")
     assert scope["passed"] is True
     assert scope["expected"] == scope["actual"] == "proj-1"
@@ -268,7 +268,7 @@ async def test_integrity_checks_verify_content_hash(tmp_path) -> None:
     insp = _inspector(storage)
     task = type("T", (), {"project_id": "proj-1"})()
     asset = _Asset(project_id="proj-1", sha256=digest, storage_ref=stored.locator)
-    findings = await insp._check(task, asset)
+    findings = await insp._run_detectors(task, asset)
     assert all(f["passed"] for f in findings)
     content = next(f for f in findings if f["check"] == "content_verifiable")
     assert content["size_bytes"] == len(payload)
@@ -278,7 +278,7 @@ async def test_integrity_checks_verify_content_hash(tmp_path) -> None:
     # 必须判不可验证——否则「产物存在」被当成「就是这项资产的产物」。
     other = await storage.put(data=b"different", media_type="image/png")
     asset.storage_ref = other.locator
-    findings = await insp._check(task, asset)
+    findings = await insp._run_detectors(task, asset)
     content = next(f for f in findings if f["check"] == "content_verifiable")
     assert content["passed"] is False
     assert content["sha256_matches"] is False
@@ -290,10 +290,48 @@ async def test_integrity_checks_reject_unverifiable_storage_ref(tmp_path) -> Non
     task = type("T", (), {"project_id": "proj-1"})()
     asset = _Asset(project_id="proj-1", sha256="a" * 64, storage_ref="s3://bucket/key")
 
-    findings = await insp._check(task, asset)
+    findings = await insp._run_detectors(task, asset)
     content = next(f for f in findings if f["check"] == "content_verifiable")
     assert content["passed"] is False
     assert "非法存储定位符" in content["reason"]
+
+
+async def test_detector_exception_becomes_failed_finding(tmp_path) -> None:
+    """检测器自己炸了 = 这项没检成，必须阻止通过，而不是让报告少一项。"""
+    from workers.qc.asset_inspector import AssetIntegrityInspector
+    from workers.qc.detectors import FunctionDetector
+
+    async def _boom(context):
+        raise RuntimeError("detector crashed")
+
+    insp = AssetIntegrityInspector(
+        asset_sessionmaker=None,
+        storage=_storage(tmp_path),
+        detectors=(FunctionDetector("boom", "1.0", _boom),),
+    )
+    task = type("T", (), {"project_id": "proj-1"})()
+    asset = _Asset(project_id="proj-1", sha256="a" * 64, storage_ref="")
+
+    findings = await insp._run_detectors(task, asset)
+    assert findings == [
+        {
+            "check": "boom",
+            "passed": False,
+            "reason": "detector-error: RuntimeError: detector crashed",
+        }
+    ]
+
+
+def test_detector_registry_rejects_duplicate_names() -> None:
+    """重名检测器会让报告版本表后者覆盖前者，装配期直接拒绝。"""
+    from workers.qc.detectors import FunctionDetector, detector_versions
+
+    async def _ok(context):
+        return []
+
+    detector = FunctionDetector("dup", "1.0", _ok)
+    with pytest.raises(ValueError, match="检测器重名"):
+        detector_versions((detector, detector))
 
 
 async def test_claim_and_finish_use_separate_short_transactions() -> None:

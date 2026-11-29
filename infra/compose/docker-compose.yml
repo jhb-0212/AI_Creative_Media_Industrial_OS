@@ -219,7 +219,7 @@ services:
     restart: unless-stopped
 
   # 身份签发进程（KEYS-1 S3 / KEYS-3）：**唯一持有签发私钥**的部署单元，
-  # 对外提供 JWKS（公钥分发），不提供 token 签发端点。
+  # 对外提供 JWKS（公钥分发）；内部 token 签发端点默认关闭，配置共享密钥后可用。
   # 与 api 同镜像、不同 entrypoint；两者在进程边界上分开，私钥不出本进程。
   identity:
     build:
@@ -234,6 +234,8 @@ services:
       # 私钥只注入这里（生产由密钥系统注入；本地 make dev-keys 生成）。
       IDENTITY_PRIVATE_KEY_PEM: ${IDENTITY_PRIVATE_KEY_PEM:-}
       IDENTITY_PUBLIC_KEY_PEM: ${IDENTITY_PUBLIC_KEY_PEM:-}
+      # 内部 token 签发共享密钥：为空则端点 503（默认关闭，不是无鉴权签发）。
+      IDENTITY_TOKEN_ISSUANCE_SECRET: ${IDENTITY_TOKEN_ISSUANCE_SECRET:-}
       IDENTITY_PORT: ${IDENTITY_PORT:-8100}
     depends_on:
       migrate:

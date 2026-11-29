@@ -30,11 +30,8 @@ from services.identity_access.deps import (
     require_role,
 )
 from services.identity_access.rbac import authorize
+from services.project_planning.composition import build_project_service
 from services.project_planning.domain.enums import ProjectStatus, ProjectTier
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
-)
-from services.project_planning.repository.sqlalchemy_repo import SqlAlchemyProjectRepository
 from services.project_planning.service.project_service import ProjectService
 
 router = APIRouter(prefix="/projects", tags=["project-planning"])
@@ -65,9 +62,8 @@ class ChangeProjectStatusRequest(BaseModel):
 
 
 def _build_service(session: AsyncSession) -> ProjectService:
-    """服务装配：RLS 会话（已注入 tenant 上下文）+ 仓储 + Outbox 写入端口。"""
-    repository = SqlAlchemyProjectRepository(session)
-    return ProjectService(repository, SqlAlchemyOutboxWriter(session))
+    """服务装配交给服务组合入口，路由不直接认识仓储实现。"""
+    return build_project_service(session)
 
 
 def _get_service(uow: UnitOfWork = Depends(get_project_tenant_uow)) -> ProjectService:

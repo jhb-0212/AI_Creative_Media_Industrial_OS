@@ -60,6 +60,9 @@ class ActionDefinition:
     scope: str
     token_required: bool
     allowed_principals: str
+    # 机器可执行的角色键。为空时回退到 allowed_principals 的兼容解析；
+    # 非空时必须由 contract_check 对照 principal_roles.yaml 校验，禁止描述句。
+    allowed_role_keys: tuple[str, ...] = ()
 
 
 @cache
@@ -127,12 +130,24 @@ def _load_registry() -> dict[str, ActionDefinition]:
                 raise ValueError(f"action_registry 存在缺关键字段的条目: {action!r}")
             if key in registry:
                 raise ValueError(f"action_registry 存在重复 action_key: {key}")
+            raw_roles = action.get("allowed_roles")
+            if raw_roles is None:
+                role_keys: tuple[str, ...] = ()
+            elif isinstance(raw_roles, list) and all(
+                isinstance(role, str) and role.strip() for role in raw_roles
+            ):
+                role_keys = tuple(role.strip() for role in raw_roles)
+            else:
+                raise ValueError(
+                    f"action_registry 的 allowed_roles 必须是非空字符串列表: {key}={raw_roles!r}"
+                )
             registry[key] = ActionDefinition(
                 action_key=key,
                 resource_type=str(action.get("resource_type", "")),
                 scope=str(action.get("scope", "")),
                 token_required=bool(action.get("token_required", False)),
                 allowed_principals=str(principals),
+                allowed_role_keys=role_keys,
             )
         return registry
     except DomainError:
@@ -157,7 +172,10 @@ def allowed_roles(action_key: str) -> frozenset[str]:
 
     未注册 action_key 转结构化内部错误。授权判定请用 :func:`principal_seats`。
     """
-    return parse_allowed_principals(action_definition(action_key).allowed_principals)
+    definition = action_definition(action_key)
+    if definition.allowed_role_keys:
+        return frozenset(definition.allowed_role_keys)
+    return parse_allowed_principals(definition.allowed_principals)
 
 
 def principal_seats(action_key: str) -> tuple[frozenset[str], ...]:
@@ -165,5 +183,10 @@ def principal_seats(action_key: str) -> tuple[frozenset[str], ...]:
 
     长度为 1 表示单主体即可执行（普通 RBAC）；长度 ≥2 表示需要多个不同主体
     分别签署同一动作，当前授权链不支持，``authorize`` 会显式拒绝。
+    优先使用机器可执行的 ``allowed_roles``；未配置时才回退到
+    ``allowed_principals`` 的兼容解析。
     """
-    return parse_principal_seats(action_definition(action_key).allowed_principals)
+    definition = action_definition(action_key)
+    if definition.allowed_role_keys:
+        return (frozenset(definition.allowed_role_keys),)
+    return parse_principal_seats(definition.allowed_principals)

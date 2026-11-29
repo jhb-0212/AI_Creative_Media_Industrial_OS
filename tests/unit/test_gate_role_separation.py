@@ -37,3 +37,16 @@ def test_gate_approve_rejects_empty_roles() -> None:
             "PRODUCTION.GATE.APPROVE",
             Principal(subject_id="nobody", tenant_id=uuid4(), capabilities=frozenset({"*"})),
         )
+
+
+def test_gate_approve_allows_authorized_human_role() -> None:
+    """合法 Gate 职责角色必须能通过；只测负向会把“永久 403”当成正确。"""
+    principal = _principal("导演")
+    result = authorize("PRODUCTION.GATE.APPROVE", principal)
+    assert result.subject_id == principal.subject_id
+
+
+def test_gate_approve_allows_internal_qc_role() -> None:
+    principal = _principal("内部 QC")
+    result = authorize("PRODUCTION.GATE.APPROVE", principal)
+    assert result.subject_id == principal.subject_id

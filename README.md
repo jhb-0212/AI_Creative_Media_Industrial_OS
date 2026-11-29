@@ -119,9 +119,13 @@ docs/          # 架构/ADR/runbook/SOP
 
 > 说明：原表「跨模块数据所有权」「Capability 运行时授权」「状态推进入口」
 > 「审批与执行分离」四项已由 F01–F06 系统性重构根治，不再属于「未覆盖」；
-> 身份签发已拆为独立进程 `workers/identity`（持私钥 + JWKS 端点，API 只持公钥），
+> 身份签发已拆为独立进程 `workers/identity`（持私钥 + JWKS 端点，API 只持公钥；
+> 该进程提供**默认关闭**的内部 token 签发端点：未配置
+> `IDENTITY_TOKEN_ISSUANCE_SECRET` 时 503，配置后需持
+> `X-Identity-Issuance-Secret`，不是公开登录端点；对外登录/换 token 仍归上游
+> Authorization Service），
 > 密钥标识 kid 为公钥内容指纹（RFC 7638，签发/分发/验签三方零配置同源），
-> 详见 `contracts/security_boundary.yaml`（17 条不变量 satisfied，含 KEYS-3/KEYS-4）与
+> 详见 `contracts/security_boundary.yaml`（24 条不变量 satisfied，含 KEYS-3/KEYS-4）与
 > `docs/proposals/F01-F05-security-data-boundary-refactor.md`。
 
 ## 快速开始

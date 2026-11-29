@@ -171,6 +171,11 @@ class Settings(BaseSettings):
     # 自适应调节会把「行为随负载变化」引入排障面，当前规模用固定参数更可控。
     outbox_relay_batch_size: int = 100
     outbox_relay_interval_seconds: float = 5.0
+    # Relay 指标抓取端口（Prometheus pull）。只绑 127.0.0.1，不暴露公网；
+    # 0 表示关闭（本地单测/一次性排空不需要起线程）。
+    outbox_relay_metrics_port: int = 9101
+    # QC Worker 指标抓取端口；0 表示关闭（--once / --sweep 不启动）。
+    qc_metrics_port: int = 9102
 
     # 外发 webhook（relay 的下游）。URL 为空 = 不注册处理器，事件保持未投递：
     # 「没有下游」必须表现为积压，而不是把事件标成已投递。
@@ -243,6 +248,9 @@ class Settings(BaseSettings):
     identity_private_key_pem: SecretStr = SecretStr("")
     # 公钥 PEM（验签用，可安全分发）。生产环境必填。
     identity_public_key_pem: SecretStr = SecretStr("")
+    # 内部令牌签发端点的调用者共享密钥。为空＝端点默认关闭（fail-closed），
+    # 不是“无鉴权也能签发”。生产若启用签发端点，必须注入该密钥。
+    identity_token_issuance_secret: SecretStr = SecretStr("")
     # 身份服务进程监听地址（workers/identity 的 JWKS 端点）。
     # 与 API 分开端口：同镜像不同 entrypoint，避免与业务面抢 8000。
     identity_host: str = "0.0.0.0"
