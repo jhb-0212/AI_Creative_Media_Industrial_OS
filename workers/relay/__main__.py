@@ -15,6 +15,8 @@ import asyncio
 import contextlib
 import signal
 
+from prometheus_client import start_http_server
+
 from packages.shared.config import get_process_settings
 from packages.shared.database import (
     create_asset_service_engine,
@@ -44,6 +46,11 @@ async def _run_forever(relay: OutboxRelay, interval: float, stop: asyncio.Event)
 
 async def _main_async(*, interval: float, batch_size: int, once: bool) -> None:
     settings = get_process_settings("relay")
+    # Prometheus pull：只绑 127.0.0.1，避免 worker 指标面暴露公网。
+    # 线程随进程退出（daemon）；`--once` 不启动，免得一次性命令占端口。
+    if not once and settings.outbox_relay_metrics_port > 0:
+        start_http_server(settings.outbox_relay_metrics_port, addr="127.0.0.1")
+        logger.info("outbox_relay_metrics_started", port=settings.outbox_relay_metrics_port)
     # relay 用专用角色 outbox_relay_role 连接（非 app_role），数据库层隔离其
     # 越界写业务表的可能。引擎、DSN 角色与连接池参数都来自**同一份** relay
     # 进程配置（create_relay_engine(settings)）——不在入口另复制一遍 pool 参数，

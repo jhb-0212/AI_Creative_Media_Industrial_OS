@@ -18,8 +18,8 @@ from typing import Any
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
+from packages.shared.enums import NoLifecycleStatus
 from services.budget_quota.domain.enums import SETTLEMENT_KINDS, BudgetTransactionKind
-from services.project_planning.domain.enums import NoLifecycleStatus
 
 _OWNER_MODULE = "budget-quota"
 

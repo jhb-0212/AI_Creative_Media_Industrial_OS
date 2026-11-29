@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.port_errors import translate_write_error
 from packages.shared.versioning import _orm_update_values, conditional_update
-from services.project_planning.domain.enums import QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 from services.qc_governance.domain.qc_task import QCTask
 from services.qc_governance.repository.orm import QCTaskModel
 

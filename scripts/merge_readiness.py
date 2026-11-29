@@ -88,6 +88,8 @@ CHECK_COMMANDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("ruff 全仓 lint", ("ruff", "check", ".")),
     ("mypy 类型检查", ("mypy", *mypy_targets())),
     ("契约派生一致性", (sys.executable, "scripts/contract_check.py")),
+    ("负向测试可追溯", (sys.executable, "scripts/check_negative_test_binding.py")),
+    ("角色 onboarding", (sys.executable, "scripts/check_role_onboarding.py")),
     ("分层依赖校验", (sys.executable, "scripts/architecture_check.py")),
     ("契约冻结校验", (sys.executable, "scripts/freeze_manifest.py", "--check")),
 )

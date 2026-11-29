@@ -35,13 +35,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from packages.shared.database import Base
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.orm import EntityMixin, project_tenant_fk
 from packages.shared.status_constraint import status_check
 from packages.shared.storage_locator import sql_locator_check
-from services.project_planning.domain.enums import (
+from services.production_planning.domain.enums import (
     ArtifactManifestStatus,
     GenerationTaskStatus,
-    NoLifecycleStatus,
     ProductionRouteStatus,
 )
 

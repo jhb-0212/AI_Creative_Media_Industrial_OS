@@ -885,7 +885,8 @@ paths:
       x-afs-scope: project/shot/delivery
       x-afs-risk-level: CRITICAL
       x-afs-token-required: true
-      x-afs-allowed-principals: 对应 Gate 授权人类职责主体
+      x-afs-allowed-principals: 导演/制片/内部 QC/权利职责
+      x-afs-allowed-roles: [导演, 制片, 内部 QC, 权利职责]
       x-afs-audit-event: PRODUCTION_GATE_APPROVED
       x-afs-negative-test: ACT-GATE-NEG-001
       x-afs-status: ACTIVE

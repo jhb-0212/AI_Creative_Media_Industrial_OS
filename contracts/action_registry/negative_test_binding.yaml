@@ -1,0 +1,88 @@
+schema_version: 1
+note: 负向测试绑定的机器可读台账。bindings 必须指向真实存在的测试函数；未覆盖项必须显式登记 uncovered，禁止用“契约 PASS”冒充“负向用例存在”。
+bindings:
+  ACT-GATE-NEG-001:
+    test: tests/unit/test_gate_role_separation.py::test_gate_approve_rejects_non_authorized_role
+    action_key: PRODUCTION.GATE.APPROVE
+    covers: 非 Gate 授权角色在统一授权入口被拒；请求体无 decided_by 字段
+  ACT-BUDGET-NEG-002:
+    test: tests/unit/test_production_budget_gate_mvp.py::test_budget_self_approval_rejected
+    action_key: BUDGET.SHOT.APPROVE
+    covers: 申请人自批被拒
+  ACT-PROJ-NEG-003:
+    test: tests/unit/test_project_state_machine.py::test_all_unregistered_transitions_denied
+    action_key: PROJECT.STATUS.CHANGE
+    covers: 未登记状态转移全部被拒
+  ACT-SCRIPT-NEG-002:
+    test: tests/unit/test_script_lock_transitions.py::test_separation_violation_writes_no_fact
+    action_key: SCRIPT.LOCK.APPROVE
+    covers: 批准人 == 申请人时拒绝且不留迁移事实
+  ACT-SHOT-NEG-002:
+    test: tests/unit/test_shot_confirm_error_mapping.py::test_active_revision_conflict_is_retryable_concurrency
+    action_key: SHOT.REVISION.CONFIRM
+    covers: 同一镜头已有 ACTIVE 修订时再次确认被 409 拒绝，不产生第二条修订
+  ACT-SPEC-NEG-001:
+    test: tests/unit/test_shot_spec_service.py::test_relock_is_rejected_and_leaves_no_trace
+    action_key: SHOTSPEC.LOCK
+    covers: LOCKED 为终态，重复锁定被拒且不写迁移事实/事件
+  ACT-CNST-NEG-002:
+    test: tests/unit/test_constraint_pack_service.py::test_locking_twice_is_denied_not_silently_idempotent
+    action_key: CONSTRAINT.PACK.LOCK
+    covers: 已生效约束包再次锁定被拒，不产生第二条迁移事实
+  ACT-CNST-NEG-004:
+    test: tests/unit/test_constraint_pack_service.py::test_single_active_conflict_explains_missing_supersede_entry
+    action_key: CONSTRAINT.PACK.STATUS.CHANGE
+    covers: 单生效版本冲突拒绝原地状态推进，并指出缺 supersede 入口
+  ACT-ASSET-NEG-002:
+    test: tests/unit/test_asset_service.py::test_approve_by_creator_is_rejected
+    action_key: ASSET.VERSION.APPROVE
+    covers: 资产创建人自批被拒（主体职责分离）
+  ACT-ASSET-NEG-004:
+    test: tests/unit/test_asset_service.py::test_change_status_cannot_reach_approved
+    action_key: ASSET.STATUS.CHANGE
+    covers: 通用状态接口不能到达 APPROVED（边归审批动作独占）
+  ACT-SHOT-NEG-005:
+    test: tests/unit/test_shot_confirm_error_mapping.py::test_confirm_rejects_archived_parent_scene
+    action_key: SHOT.DRAFT.CONFIRM
+    covers: 已归档父场次下确认草案被拒，不新增镜头
+  ACT-QC-NEG-004:
+    test: tests/unit/test_qc_task_recovery.py::test_recover_requires_reason
+    action_key: QC.TASK.RECOVER
+    covers: 人工恢复缺少 reason 被拒，不能用无依据恢复补录
+  ACT-OUTBOX-NEG-001:
+    test: tests/unit/test_outbox_dead_letter_replay.py::test_live_event_is_not_replayable
+    action_key: OUTBOX.DEAD_LETTER.REPLAY
+    covers: 非死信（live event）不可重放，拒绝伪造投递状态
+uncovered:
+  ACT-CANON-NEG-001:
+    action_key: CANON.CHANGE.APPROVE
+    risk_level: CRITICAL
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-RIGHTS-NEG-001:
+    action_key: RIGHTS.STATUS.CHANGE
+    risk_level: CRITICAL
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-SHOWCASE-NEG-002:
+    action_key: SHOWCASE.SNAPSHOT.REVOKE
+    risk_level: HIGH
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-SHARE-NEG-002:
+    action_key: SHOWCASE.SHARE.REVOKE
+    risk_level: HIGH
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-REV-NEG-002:
+    action_key: REVERSE.ANALYSIS.CONFIRM
+    risk_level: HIGH
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-DELIVERY-NEG-001:
+    action_key: DELIVERY.SPEC.APPROVE
+    risk_level: HIGH
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-DELIVERY-NEG-003:
+    action_key: DELIVERY.MANIFEST.APPROVE
+    risk_level: HIGH
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。
+  ACT-DELIVERY-NEG-004:
+    action_key: DELIVERY.MANIFEST.RELEASE
+    risk_level: CRITICAL
+    reason: 尚未定位到可复算的负向用例；补测前该高风险动作不得以“契约 PASS”视为已验收。

@@ -17,13 +17,10 @@ from sqlalchemy import CheckConstraint, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from packages.shared.database import Base
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.orm import EntityMixin, project_tenant_fk
 from packages.shared.status_constraint import status_check
-from services.budget_quota.domain.enums import transaction_kind_values
-from services.project_planning.domain.enums import (
-    NoLifecycleStatus,
-    ShotBudgetRequestStatus,
-)
+from services.budget_quota.domain.enums import ShotBudgetRequestStatus, transaction_kind_values
 
 SCHEMA_NAME = "budget_quota"
 

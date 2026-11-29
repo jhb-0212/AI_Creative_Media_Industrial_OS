@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packages.shared.metrics import QC_PROJECTION_MISMATCH_TOTAL
-from services.project_planning.domain.enums import QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 from services.qc_governance.domain.qc_task import QCTask
 from services.qc_governance.repository.projection_orm import TaskProjectionModel
 

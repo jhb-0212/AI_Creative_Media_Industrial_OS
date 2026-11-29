@@ -1,4 +1,21 @@
-"""Gate 应用服务（Gate 决策记录，R16-D3）。"""
+"""Gate 应用服务（Gate 决策记录，R16-D3）。
+
+「角色分离」的运行时语义（F8 收口，避免契约写了而代码没有可验证答案）
+------------------------------------------------------------------
+`PRODUCTION.GATE.APPROVE` 的 `approval_requirement` 写的是「强制角色分离、
+证据与审批记录」。本动作**没有申请人字段**，因此这里的角色分离指：
+
+1. **授权角色分离**：token 主体必须落在 `allowed_principals` 内，由
+   `require_role` 在进入本服务之前拒绝（负向用例 ACT-GATE-NEG-001）；
+2. **身份不可自报**：`decided_by` 由路由从验签后的 `Principal.subject_id`
+   写入，请求体没有这个字段——伪造 body 不能改变审批主体；
+3. **Agent 不得代批**：Agent 主体不在 Gate 授权人集合内（授权矩阵约束）。
+
+不把「申请人 ≠ 批准人」硬套到 Gate：Gate 是阶段门评审，不是「提交-批准」
+两步流；把它伪装成有申请人的流程会引入一个没有数据来源的字段。需要主体级
+分离的是 `SCRIPT.LOCK.APPROVE` / `BUDGET.SHOT.APPROVE` / `SHOT.DRAFT.CONFIRM`
+这类有明确申请人的动作，它们各自在领域层比对主体。
+"""
 
 from __future__ import annotations
 

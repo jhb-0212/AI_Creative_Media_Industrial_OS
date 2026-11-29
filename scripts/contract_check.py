@@ -115,8 +115,8 @@ def load_yaml_mapping(path: Path) -> dict[str, Any]:
 # 状态机一致性校验（Project + ScriptRevision）
 # --------------------------------------------------------------------------- #
 # 契约对象名 -> 领域转移表来源（模块路径, 变量名）
-# 所有对象的状态机统一集中在 domain/state_machine.py（单一事实源），
-# 避免各聚合根内嵌转移表导致落点不一致。
+# 状态机跟对象走：每个域一个 domain/state_machine.py（单一事实源），
+# 不把外域生命周期集中到项目域；映射表是“对象 → 实现模块”的唯一索引。
 # 不变量定级的词汇表（**唯一权威定义**）。
 #   SCHEMA           —— 由 object_schemas 契约本身拒绝（字段集闭合、枚举范围）；
 #   RUNTIME_ENFORCED —— 由运行时拒绝（领域守卫 / 库层约束 / 服务前置条件）；
@@ -179,20 +179,20 @@ _STATE_MACHINE_SOURCES: dict[str, tuple[str, str]] = {
     ),
     # R16-D3：生产链与预算 MVP 的三个生命周期对象。
     "ProductionRoute": (
-        "services.project_planning.domain.state_machine",
+        "services.production_planning.domain.state_machine",
         "PRODUCTION_ROUTE_ALLOWED_TRANSITIONS",
     ),
     "GenerationTask": (
-        "services.project_planning.domain.state_machine",
+        "services.production_planning.domain.state_machine",
         "GENERATION_TASK_ALLOWED_TRANSITIONS",
     ),
     # R42 T1：产物写入意图的确认边已落地，纳入已实现状态机比对。
     "ArtifactManifest": (
-        "services.project_planning.domain.state_machine",
+        "services.production_planning.domain.state_machine",
         "ARTIFACT_MANIFEST_ALLOWED_TRANSITIONS",
     ),
     "ShotBudgetRequest": (
-        "services.project_planning.domain.state_machine",
+        "services.budget_quota.domain.state_machine",
         "SHOT_BUDGET_REQUEST_ALLOWED_TRANSITIONS",
     ),
 }
@@ -356,6 +356,60 @@ def check_action_openapi_consistency() -> bool:
         return False
 
     print(f"[PASS] Action Registry ↔ OpenAPI 一致：{len(ar_set)} 个 action")
+    return True
+
+
+def check_action_role_keys() -> bool:
+    """校验 `allowed_roles` 只含 principal_roles.yaml 登记的真实角色键。
+
+    `allowed_principals` 是兼容字段，允许人类可读说明；`allowed_roles` 是
+    机器可执行字段，必须能在 JWT `roles` claim 中命中。两条规则分开后，
+    “对应 Gate 授权人类职责主体”这类描述句就不能再被解析成角色名。
+    """
+    ar = load_yaml_mapping(CONTRACTS / "action_registry" / "action_registry.yaml")
+    catalog_path = CONTRACTS / "action_registry" / "principal_roles.yaml"
+    if not catalog_path.exists():
+        print(f"[FAIL] 缺少业务角色目录: {catalog_path}")
+        return False
+    catalog = load_yaml_mapping(catalog_path)
+    raw_roles = catalog.get("roles")
+    if not isinstance(raw_roles, list) or not all(
+        isinstance(role, str) and role.strip() for role in raw_roles
+    ):
+        print("[FAIL] principal_roles.yaml 的 roles 必须是非空字符串列表")
+        return False
+    known = {role.strip() for role in raw_roles}
+    if len(known) != len(raw_roles):
+        print("[FAIL] principal_roles.yaml 存在重复角色键")
+        return False
+
+    problems: list[str] = []
+    used = 0
+    for idx, action in enumerate(ar.get("actions", [])):
+        if not isinstance(action, dict):
+            continue
+        key = action.get("action_key") or f"actions[{idx}]"
+        raw = action.get("allowed_roles")
+        if raw is None:
+            continue
+        used += 1
+        if not isinstance(raw, list) or not all(
+            isinstance(role, str) and role.strip() for role in raw
+        ):
+            problems.append(f"{key}: allowed_roles 必须是非空字符串列表")
+            continue
+        roles = [role.strip() for role in raw]
+        if len(roles) != len(set(roles)):
+            problems.append(f"{key}: allowed_roles 存在重复角色")
+        unknown = sorted(set(roles) - known)
+        if unknown:
+            problems.append(f"{key}: allowed_roles 含未登记角色 {unknown}")
+
+    if problems:
+        for problem in problems:
+            print(f"[FAIL] {problem}")
+        return False
+    print(f"[PASS] Action Registry 角色键一致：{used} 个 action 使用 allowed_roles")
     return True
 
 
@@ -2420,6 +2474,16 @@ _STATUS_ENUM_SOURCES: dict[str, tuple[str, str]] = {
     "ReworkTask": ("services.project_planning.domain.enums", "ReworkTaskStatus"),
     "ShotSpec": ("services.project_planning.domain.enums", "ShotSpecStatus"),
     "ConstraintPack": ("services.project_planning.domain.enums", "ConstraintPackStatus"),
+    # F2 收口后，生产/预算/QC 的枚举已回到各自域；它们也必须进「枚举 ↔ 库层
+    # CHECK」逐值比对，否则状态机拆对了、枚举漂移仍无人发现。
+    "ProductionRoute": ("services.production_planning.domain.enums", "ProductionRouteStatus"),
+    "GenerationTask": ("services.production_planning.domain.enums", "GenerationTaskStatus"),
+    "ArtifactManifest": (
+        "services.production_planning.domain.enums",
+        "ArtifactManifestStatus",
+    ),
+    "ShotBudgetRequest": ("services.budget_quota.domain.enums", "ShotBudgetRequestStatus"),
+    "QCTask": ("services.qc_governance.domain.enums", "QCTaskStatus"),
 }
 
 # 已落库的表 → 契约对象名（表名与对象名不同名是常态，显式登记避免靠猜）。
@@ -2436,6 +2500,11 @@ _STATUS_TABLES: dict[str, str] = {
     "project_planning.rework_tasks": "ReworkTask",
     "project_planning.shot_specs": "ShotSpec",
     "project_planning.constraint_packs": "ConstraintPack",
+    "production_planning.production_routes": "ProductionRoute",
+    "production_planning.generation_tasks": "GenerationTask",
+    "production_planning.artifact_manifests": "ArtifactManifest",
+    "budget_quota.shot_budget_requests": "ShotBudgetRequest",
+    "qc_governance.qc_tasks": "QCTask",
 }
 
 
@@ -3858,6 +3927,7 @@ def main() -> int:
         ok &= check_state_machines()
         ok &= check_phase_map_against_baseline()
         ok &= check_action_openapi_consistency()
+        ok &= check_action_role_keys()
         ok &= check_runtime_contract_coverage()
         ok &= check_implemented_resource_schemas()
         ok &= check_active_resource_schemas()

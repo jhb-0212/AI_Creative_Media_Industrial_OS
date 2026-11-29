@@ -24,29 +24,19 @@ from services.identity_access.deps import (
     require_resource_role,
     require_role,
 )
+from services.project_planning.composition import (
+    build_constraint_pack_service,
+    build_rework_service,
+    build_scene_service,
+    build_shot_draft_service,
+    build_shot_service,
+    build_shot_spec_service,
+)
 from services.project_planning.domain.enums import (
     ConstraintPackStatus,
     ReworkTaskStatus,
     SceneStatus,
     ShotStatus,
-)
-from services.project_planning.repository.episode_sqlalchemy_repo import (
-    SqlAlchemyEpisodeRepository,
-)
-from services.project_planning.repository.shot_planning_sqlalchemy_repos import (
-    SqlAlchemyConstraintPackRepository,
-    SqlAlchemyReworkTaskRepository,
-    SqlAlchemySceneRepository,
-    SqlAlchemyShotDraftRepository,
-    SqlAlchemyShotRepository,
-    SqlAlchemyShotRevisionRepository,
-    SqlAlchemyShotSpecRepository,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
-)
-from services.project_planning.repository.sqlalchemy_repo import (
-    SqlAlchemyProjectRepository,
 )
 from services.project_planning.service.constraint_pack_service import (
     ConstraintPackService,
@@ -181,55 +171,23 @@ class LockShotSpecRequest(BaseModel):
 # 服务装配
 # --------------------------------------------------------------------------- #
 def _scene_service(session: AsyncSession) -> SceneService:
-    return SceneService(
-        SqlAlchemySceneRepository(session),
-        SqlAlchemyEpisodeRepository(session),
-        SqlAlchemyOutboxWriter(session),
-        # 两条守卫依赖都必须装配：镜头仓储承载 SC-5 归档前置条件，
-        # 父项目仓储承载父链冻结判定（两条寻址线都要用）。
-        SqlAlchemyShotRepository(session),
-        SqlAlchemyProjectRepository(session),
-    )
+    return build_scene_service(session)
 
 
 def _shot_service(session: AsyncSession) -> ShotService:
-    return ShotService(
-        SqlAlchemyShotRepository(session),
-        SqlAlchemyReworkTaskRepository(session),
-        # 镜头进入在产前要持父场次的共享行锁（SC-5 的并发侧），
-        # 与 SceneService 归档侧的排他锁配对，缺任一侧屏障即失效。
-        SqlAlchemySceneRepository(session),
-        SqlAlchemyOutboxWriter(session),
-    )
+    return build_shot_service(session)
 
 
 def _draft_service(session: AsyncSession) -> ShotDraftService:
-    return ShotDraftService(
-        SqlAlchemyShotDraftRepository(session),
-        SqlAlchemyShotRepository(session),
-        SqlAlchemyShotRevisionRepository(session),
-        SqlAlchemySceneRepository(session),
-        SqlAlchemyProjectRepository(session),
-        SqlAlchemyOutboxWriter(session),
-    )
+    return build_shot_draft_service(session)
 
 
 def _rework_service(session: AsyncSession) -> ReworkTaskService:
-    return ReworkTaskService(
-        SqlAlchemyReworkTaskRepository(session),
-        SqlAlchemyProjectRepository(session),
-        SqlAlchemyOutboxWriter(session),
-    )
+    return build_rework_service(session)
 
 
 def _spec_service(session: AsyncSession) -> ShotSpecService:
-    return ShotSpecService(
-        SqlAlchemyShotSpecRepository(session),
-        # 规格绑定的修订必须真实存在且同项目：缺这个仓储，SS-2 就只剩一句注释。
-        SqlAlchemyShotRevisionRepository(session),
-        SqlAlchemyProjectRepository(session),
-        SqlAlchemyOutboxWriter(session),
-    )
+    return build_shot_spec_service(session)
 
 
 def _get_scene(uow: UnitOfWork = Depends(get_project_tenant_uow)) -> SceneService:
@@ -742,14 +700,7 @@ class LockConstraintPackRequest(BaseModel):
 
 
 def _pack_service(session: AsyncSession) -> ConstraintPackService:
-    return ConstraintPackService(
-        SqlAlchemyConstraintPackRepository(session),
-        # 作用镜头必须真实存在且同项目：缺这个仓储，「约束包只能约束本项目
-        # 的镜头」就只剩库层触发器一句 23503。
-        SqlAlchemyShotRepository(session),
-        SqlAlchemyProjectRepository(session),
-        SqlAlchemyOutboxWriter(session),
-    )
+    return build_constraint_pack_service(session)
 
 
 def _get_pack(uow: UnitOfWork = Depends(get_project_tenant_uow)) -> ConstraintPackService:

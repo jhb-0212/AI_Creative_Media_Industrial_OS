@@ -81,6 +81,29 @@ async def test_lock_approve_forbidden_for_writer_role() -> None:
     assert resp.json()["error_code"] == "AUTH_SCOPE_DENIED"
 
 
+async def test_gate_approve_forbidden_for_non_authorized_role() -> None:
+    """ACT-GATE-NEG-001：非 Gate 授权主体审批 → 403。
+
+    Gate 的「角色分离」有两层：角色必须在 allowed_principals 内（本用例），
+    且审批主体不能是 Agent/申请人（靠 token 主体与授权表，不是请求体自报）。
+    这里不伪造 `decided_by`——即使 body 里写授权人，token 角色不够仍必须在
+    进入 GateService 之前被拒。
+    """
+    async with _client_with_roles(["编剧"]) as c:
+        resp = await c.post(
+            "/gate-decisions",
+            json={
+                "gate_key": "GATE_RBAC_NEG",
+                "project_id": "proj_rbac_neg",
+                "decision": "APPROVED",
+                "decided_by": "gate-owner",  # 请求体自报无效，授权看 token
+                "reason_code": "PASS",
+            },
+        )
+    assert resp.status_code == 403
+    assert resp.json()["error_code"] == "AUTH_SCOPE_DENIED"
+
+
 async def test_project_create_allowed_for_producer_role() -> None:
     """PROJECT.CREATE 允许制片 → 201（证明授权命中时放行）。"""
     eid = f"proj_rbac_{uuid.uuid4().hex[:8]}"

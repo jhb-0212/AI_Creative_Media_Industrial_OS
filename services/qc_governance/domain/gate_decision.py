@@ -18,7 +18,7 @@ from typing import Any
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import NoLifecycleStatus
+from packages.shared.enums import NoLifecycleStatus
 
 _OWNER_MODULE = "qc-governance"
 

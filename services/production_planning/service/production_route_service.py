@@ -7,10 +7,10 @@ from uuid import UUID, uuid4
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.quality_profile import UNIFIED_HIGH_QUALITY
+from packages.shared.transition import advance_status
+from services.production_planning.domain.enums import ProductionRouteStatus
 from services.production_planning.domain.production_route import ProductionRoute
-from services.project_planning.domain.enums import ProductionRouteStatus
-from services.project_planning.domain.state_machine import PRODUCTION_ROUTE_SELECT_ACTION
-from services.project_planning.service.transition import advance_status
+from services.production_planning.domain.state_machine import PRODUCTION_ROUTE_SELECT_ACTION
 
 
 class ProductionRouteService:

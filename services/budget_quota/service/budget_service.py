@@ -7,11 +7,11 @@ from uuid import UUID, uuid4
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.port_errors import DuplicateEntityError, ReferentialIntegrityError
+from packages.shared.transition import advance_status
 from services.budget_quota.domain.budget_ledger import BudgetLedger
+from services.budget_quota.domain.enums import ShotBudgetRequestStatus
 from services.budget_quota.domain.shot_budget_request import ShotBudgetRequest
-from services.project_planning.domain.enums import ShotBudgetRequestStatus
-from services.project_planning.domain.state_machine import BUDGET_SHOT_APPROVE_ACTION
-from services.project_planning.service.transition import advance_status
+from services.budget_quota.domain.state_machine import BUDGET_SHOT_APPROVE_ACTION
 
 
 class BudgetService:

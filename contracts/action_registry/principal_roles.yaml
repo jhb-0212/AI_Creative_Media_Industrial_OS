@@ -1,0 +1,56 @@
+# Principal 业务角色目录（机器可执行角色键的单一事实源）
+#
+# 背景：`action_registry.yaml` 的 `allowed_principals` 同时承载“人类可读审批说明”
+# 与“机器可执行角色席位”两种语义。`PRODUCTION.GATE.APPROVE` 曾写成
+# “对应 Gate 授权人类职责主体”，解析成一个永远不存在的角色名，导致 CRITICAL
+# 端点永久 403。
+#
+# 本文件只登记**可出现在 JWT `roles` claim 的业务角色键**，不登记数据库角色
+# （数据库角色在 `contracts/authorization/authorization_registry.yaml`）。
+# `allowed_roles` 非空的动作，`scripts/contract_check.py` 会逐项校验这里的键；
+# 描述句、带标点的短语、空字符串一律拒绝。未配置 `allowed_roles` 的动作仍走
+# `allowed_principals` 兼容解析，但新动作必须使用 `allowed_roles`。
+schema_version: "1.0"
+roles:
+  # 创作与项目职责
+  - 导演
+  - 编剧
+  - 制片
+  - 项目管理员
+  - 项目负责人
+  - 镜头负责人
+  - 创作者
+  - Creator
+  - Creator Workspace 所有者
+  - 时间线所有者
+  - 作者
+  # 技术与审核职责
+  - TD
+  - QC 审核人
+  - 内部 QC
+  - 独立复核人
+  - 授权审核人
+  - 授权 TD
+  - 授权编剧
+  - 授权协作者
+  - 授权制片
+  - 授权调度器
+  - 交付负责人
+  - 交付服务
+  - Canon Owner
+  # 权利、预算、安全
+  - 权利职责
+  - 版权
+  - 版权合规
+  - 法务授权人
+  - 预算管理员
+  - 安全负责人
+  - 平台安全负责人
+  - 平台集成管理员
+  # 受信自动化主体（不是人类职责，但确实会出现在服务账号 token）
+  - Agent
+  - Model Adapter
+  - Worker
+  - 生成 Worker
+  - 验证 Worker
+  - 集成 Worker

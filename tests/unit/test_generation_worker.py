@@ -22,9 +22,9 @@ import pytest
 from packages.errors.error_codes import DomainError
 from packages.shared.in_memory import InMemoryOutboxWriter, InMemoryRepository
 from packages.shared.quality_profile import UNIFIED_HIGH_QUALITY
+from services.production_planning.domain.enums import GenerationTaskStatus
 from services.production_planning.domain.production_route import ProductionRoute
 from services.production_planning.service.generation_service import GenerationService
-from services.project_planning.domain.enums import GenerationTaskStatus
 from workers.generation.worker import GenerationOutcome, GenerationWorker, LeaseLostError
 
 _TENANT = uuid4()
@@ -269,7 +269,7 @@ def test_worker_has_no_qc_enqueue_capability() -> None:
 
 async def test_t3_success_event_carries_product_refs_and_ownership() -> None:
     """GENERATION_SUCCEEDED 由 T3 写，且必须自带产物与归属供 QC 入队。"""
-    from services.project_planning.domain.state_machine import GENERATION_PROCESS_ACTION
+    from services.production_planning.domain.state_machine import GENERATION_PROCESS_ACTION
 
     repo = FakeTaskRepository()
     outbox = InMemoryOutboxWriter()
@@ -305,7 +305,7 @@ async def test_t3_success_event_carries_product_refs_and_ownership() -> None:
 
 async def test_t3_persists_product_refs_on_task() -> None:
     """产物引用只由回执落库；Worker 内存里的值不构成登记事实。"""
-    from services.project_planning.domain.state_machine import GENERATION_PROCESS_ACTION
+    from services.production_planning.domain.state_machine import GENERATION_PROCESS_ACTION
 
     _worker, repo, service = _setup(RecordingExecutor())
     task = await _requested(service, repo)

@@ -47,3 +47,19 @@ def test_new_layer_with_code_is_picked_up(tmp_path: Path, monkeypatch: pytest.Mo
     assert "packages" in targets
     assert "brand_new_layer" in targets
     assert "agents" not in targets
+
+
+def test_human_entrypoints_use_derived_targets() -> None:
+    """Makefile / README 的类型检查命令必须与 CI 共用派生目标。
+
+    写死清单在新增一层时不会报错，只是漏掉；这条测试把「人类入口」也钉在
+    派生目标上，避免本地绿、CI 范围更大。
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    makefile = (repo_root / "Makefile").read_text(encoding="utf-8")
+    readme = (repo_root / "README.md").read_text(encoding="utf-8")
+
+    assert "mypy $(python scripts/mypy_targets.py)" in makefile
+    assert "mypy packages services apps workers" not in makefile
+    assert "mypy packages services apps workers" not in readme
+    assert "scripts/mypy_targets.py" in readme

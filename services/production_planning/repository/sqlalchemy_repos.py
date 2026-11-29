@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.versioning import _orm_update_values, conditional_update
 from services.production_planning.domain.artifact_manifest import ArtifactManifest
+from services.production_planning.domain.enums import (
+    ArtifactManifestStatus,
+    GenerationTaskStatus,
+    ProductionRouteStatus,
+)
 from services.production_planning.domain.generation_spec import GenerationSpec, ShotSpecFacts
 from services.production_planning.domain.generation_task import GenerationTask
 from services.production_planning.domain.production_route import ProductionRoute
@@ -20,13 +26,21 @@ from services.production_planning.repository.orm import (
     GenerationTaskModel,
     ProductionRouteModel,
 )
-from services.project_planning.domain.enums import (
-    ArtifactManifestStatus,
-    GenerationTaskStatus,
-    NoLifecycleStatus,
-    ProductionRouteStatus,
+
+# 跨域只读投影的列签名：查询列与 `packages/shared/db_grants.py` 的
+# `production_planning_role` SELECT 授权列必须同源。新增/改名时先改这里，
+# 再同步迁移与授权；`tests/unit/test_shot_spec_projection_signature.py` 负责钉死。
+SHOT_SPEC_SELECT_COLUMNS: tuple[str, ...] = (
+    "entity_id",
+    "project_id",
+    "shot_revision_id",
+    "aspect_ratio",
+    "camera_path",
+    "subject_paths",
+    "shot_size_changes",
+    "locked_dimensions",
+    "status",
 )
-from services.project_planning.repository.orm import ShotSpecModel
 
 
 def _route_to_orm(route: ProductionRoute) -> ProductionRouteModel:
@@ -414,33 +428,47 @@ class SqlAlchemyGenerationTaskRepository:
         tenant_id: object,
         shot_spec_id: str = "",
     ) -> ShotSpecFacts | None:
-        """跨域列级只读：取某修订的规格（是否 LOCKED 由调用方判定）。
+        """跨域列级只读端口：取某修订的规格（是否 LOCKED 由调用方判定）。
+
+        **不 import 项目域 ORM**：此前直接 import ``ShotSpecModel`` 并复用其模型，
+        让「生成域只读依赖规格」与「生产域拥有规格表」在代码层无法区分，也是
+        ``PLATFORM_SERVICE_DEPENDENCIES`` 放行整个 ``project_planning`` 的真实
+        原因（F1）。这里改为显式列清单的只读 SQL：依赖面从「整个项目域模型」
+        收窄到 9 个列，且不持有写权限。
 
         ``shot_specs`` 对同一修订至多一份（``uq_shot_spec_per_revision``），
         因此这里不需要「取最新」的排序策略——「最新」在存在唯一约束时是个
         伪问题。显式按 project/tenant 过滤，不依赖 RLS 单独兜底。
         """
-        conditions = [
-            ShotSpecModel.project_id == project_id,
-            ShotSpecModel.shot_revision_id == shot_revision_id,
-            ShotSpecModel.tenant_id == tenant_id,
-        ]
+        sql = f"""
+            SELECT {", ".join(SHOT_SPEC_SELECT_COLUMNS)}
+              FROM project_planning.shot_specs
+             WHERE project_id = :project_id
+               AND shot_revision_id = :shot_revision_id
+               AND tenant_id = :tenant_id
+        """
+        params: dict[str, object] = {
+            "project_id": project_id,
+            "shot_revision_id": shot_revision_id,
+            "tenant_id": tenant_id,
+        }
         if shot_spec_id:
-            conditions.append(ShotSpecModel.entity_id == shot_spec_id)
-        result = await self._session.execute(select(ShotSpecModel).where(*conditions))
-        model = result.scalar_one_or_none()
-        if model is None:
+            sql += " AND entity_id = :shot_spec_id"
+            params["shot_spec_id"] = shot_spec_id
+        result = await self._session.execute(text(sql), params)
+        row = result.mappings().one_or_none()
+        if row is None:
             return None
         return ShotSpecFacts(
-            entity_id=model.entity_id,
-            project_id=model.project_id,
-            shot_revision_id=model.shot_revision_id,
-            aspect_ratio=model.aspect_ratio,
-            camera_path=model.camera_path,
-            subject_paths=model.subject_paths,
-            shot_size_changes=model.shot_size_changes,
-            locked_dimensions=model.locked_dimensions,
-            status=model.status,
+            entity_id=row["entity_id"],
+            project_id=row["project_id"],
+            shot_revision_id=row["shot_revision_id"],
+            aspect_ratio=row["aspect_ratio"],
+            camera_path=row["camera_path"],
+            subject_paths=row["subject_paths"],
+            shot_size_changes=row["shot_size_changes"],
+            locked_dimensions=row["locked_dimensions"],
+            status=row["status"],
         )
 
     async def save(self, task: GenerationTask, expected_version: int) -> GenerationTask:

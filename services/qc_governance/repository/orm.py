@@ -27,9 +27,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from packages.shared.database import Base
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.orm import EntityMixin, project_tenant_fk
 from packages.shared.status_constraint import status_check
-from services.project_planning.domain.enums import NoLifecycleStatus, QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 
 SCHEMA_NAME = "qc_governance"
 

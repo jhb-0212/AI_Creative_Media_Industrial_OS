@@ -41,6 +41,7 @@ from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import utcnow
 from packages.shared.outbox_writer import OutboxWriter
 from packages.shared.port_errors import DuplicateEntityError, ReferentialIntegrityError
+from packages.shared.transition import advance_status
 from services.project_planning.domain.enums import (
     ShotDraftStatus,
     ShotRevisionStatus,
@@ -63,7 +64,6 @@ from services.project_planning.repository.shot_planning_repositories import (
     ShotRepository,
     ShotRevisionRepository,
 )
-from services.project_planning.service.transition import advance_status
 
 # 草案里每个镜头必须给出的字段（缺失即拒绝，不从别处猜默认值）。
 # 这份清单就是 ShotRevision.required 去掉「由系统生成」的部分：id、revision_no、

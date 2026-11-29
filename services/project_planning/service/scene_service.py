@@ -33,6 +33,7 @@ from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.lifecycle import ChildPrecondition
 from packages.shared.outbox_writer import OutboxWriter
 from packages.shared.port_errors import DuplicateEntityError, ReferentialIntegrityError
+from packages.shared.transition import advance_status
 from services.project_planning.domain.enums import SceneStatus, ShotStatus
 from services.project_planning.domain.episode import Episode
 from services.project_planning.domain.project import Project
@@ -49,7 +50,6 @@ from services.project_planning.repository.shot_planning_repositories import (
     SceneRepository,
     ShotRepository,
 )
-from services.project_planning.service.transition import advance_status
 
 
 class SceneService:

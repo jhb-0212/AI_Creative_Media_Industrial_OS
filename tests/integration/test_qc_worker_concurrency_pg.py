@@ -28,7 +28,7 @@ from packages.shared.database import (
     create_sessionmaker,
 )
 from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
-from services.project_planning.domain.enums import QCTaskStatus
+from services.qc_governance.domain.enums import QCTaskStatus
 from services.qc_governance.domain.qc_task import EnqueueOrigin
 from services.qc_governance.repository.qc_task_repo import SqlAlchemyQCTaskRepository
 from services.qc_governance.service.qc_task_service import QCTaskService

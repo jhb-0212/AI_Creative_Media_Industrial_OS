@@ -19,6 +19,7 @@ from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.identity.separation import require_different_subject
 from packages.shared.outbox_writer import OutboxWriter
 from packages.shared.port_errors import DuplicateEntityError, ReferentialIntegrityError
+from packages.shared.transition import advance_status
 from services.project_planning.domain.enums import ReworkTaskStatus
 from services.project_planning.domain.rework_task import ReworkTask
 from services.project_planning.domain.state_machine import (
@@ -28,7 +29,6 @@ from services.project_planning.repository.project_repo import ProjectRepository
 from services.project_planning.repository.shot_planning_repositories import (
     ReworkTaskRepository,
 )
-from services.project_planning.service.transition import advance_status
 
 
 class ReworkTaskService:

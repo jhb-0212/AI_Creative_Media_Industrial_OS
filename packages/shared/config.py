@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     postgres_user: str = "postgres"
     postgres_password: SecretStr = SecretStr("")
     postgres_db: str = "ai_film_industrial"
+    # 连接池预算：**每进程 6 个域池**（project/asset/production/budget/qc/ops），
+    # 单池上限 = db_pool_size + db_max_overflow。默认值保持既有单机行为；容器/
+    # 多副本部署必须按 `docs/perf/performance-acceptance-plan.md` 的公式显式下调，
+    # 并用 `scripts/check_db_pool_budget.py` 对 PG `max_connections` 做容量校验。
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
     # 应用角色（RLS 生效前提：非超级用户、NOBYPASSRLS）。应用与测试以该角色
     # 连接数据库，使 PostgreSQL RLS 行级安全真正执行（postgres 超级用户会
     # BYPASSRLS 导致 RLS 失效）。迁移 9e3b4c5d6e7f 创建该角色。
@@ -165,6 +171,11 @@ class Settings(BaseSettings):
     # 自适应调节会把「行为随负载变化」引入排障面，当前规模用固定参数更可控。
     outbox_relay_batch_size: int = 100
     outbox_relay_interval_seconds: float = 5.0
+    # Relay 指标抓取端口（Prometheus pull）。只绑 127.0.0.1，不暴露公网；
+    # 0 表示关闭（本地单测/一次性排空不需要起线程）。
+    outbox_relay_metrics_port: int = 9101
+    # QC Worker 指标抓取端口；0 表示关闭（--once / --sweep 不启动）。
+    qc_metrics_port: int = 9102
 
     # 外发 webhook（relay 的下游）。URL 为空 = 不注册处理器，事件保持未投递：
     # 「没有下游」必须表现为积压，而不是把事件标成已投递。
@@ -237,6 +248,9 @@ class Settings(BaseSettings):
     identity_private_key_pem: SecretStr = SecretStr("")
     # 公钥 PEM（验签用，可安全分发）。生产环境必填。
     identity_public_key_pem: SecretStr = SecretStr("")
+    # 内部令牌签发端点的调用者共享密钥。为空＝端点默认关闭（fail-closed），
+    # 不是“无鉴权也能签发”。生产若启用签发端点，必须注入该密钥。
+    identity_token_issuance_secret: SecretStr = SecretStr("")
     # 身份服务进程监听地址（workers/identity 的 JWKS 端点）。
     # 与 API 分开端口：同镜像不同 entrypoint，避免与业务面抢 8000。
     identity_host: str = "0.0.0.0"
@@ -387,6 +401,20 @@ class Settings(BaseSettings):
                     "域角色必须互不相同，否则模块级角色隔离（DATA-1）在配置层失效。"
                 )
             seen[role] = env_name
+        return self
+
+    @model_validator(mode="after")
+    def _require_positive_db_pool(self) -> Settings:
+        """连接池参数必须为正：0 会让 SQLAlchemy 拒绝创建池，负值更不可解释。
+
+        这里不做「总预算是否超过 PG max_connections」的判定——那需要部署拓扑
+        （副本数）与目标库的实际上限，属于部署侧校验；由
+        ``scripts/check_db_pool_budget.py`` 用同一份 Settings 计算并失败退出。
+        """
+        if self.db_pool_size <= 0:
+            raise ValueError(f"DB_POOL_SIZE 必须为正：{self.db_pool_size}")
+        if self.db_max_overflow < 0:
+            raise ValueError(f"DB_MAX_OVERFLOW 不能为负：{self.db_max_overflow}")
         return self
 
     @model_validator(mode="after")

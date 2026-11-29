@@ -25,8 +25,8 @@ from uuid import UUID
 
 from packages.errors.error_codes import DomainError, ErrorRegistry
 from packages.shared.entity import Entity
-from services.project_planning.domain.enums import GenerationTaskStatus
-from services.project_planning.domain.state_machine import (
+from services.production_planning.domain.enums import GenerationTaskStatus
+from services.production_planning.domain.state_machine import (
     GENERATION_PROCESS_ACTION,
     GENERATION_TASK_LIFECYCLE,
 )

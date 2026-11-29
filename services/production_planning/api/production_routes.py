@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
 from packages.shared.unit_of_work import UnitOfWork
 from services.identity_access.deps import (
     Principal,
@@ -21,9 +22,6 @@ from services.production_planning.repository.sqlalchemy_repos import (
 )
 from services.production_planning.service.production_route_service import (
     ProductionRouteService,
-)
-from services.project_planning.repository.sqlalchemy_outbox_writer import (
-    SqlAlchemyOutboxWriter,
 )
 
 router = APIRouter(prefix="/production-routes", tags=["production-route"])

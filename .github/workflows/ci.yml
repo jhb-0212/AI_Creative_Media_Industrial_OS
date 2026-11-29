@@ -8,7 +8,7 @@ name: CI
 #   「今天能跑、明天挂」的不可复现失败。
 on:
   push:
-    branches: [main]
+    branches: [main, "refactor/**"]
   pull_request:
     branches: [main]
 
@@ -299,6 +299,12 @@ jobs:
         run: uv run python scripts/freeze_manifest.py --check
       - name: Contract consistency check (派生之间交叉一致性)
         run: uv run python scripts/contract_check.py
+      - name: Negative test binding check (契约负向测试可追溯)
+        # 契约 PASS 不能证明 negative_test_id 对应测试存在；未覆盖项必须显式登记。
+        run: uv run python scripts/check_negative_test_binding.py
+      - name: Role onboarding check (新增角色六处同步)
+        # 角色名/口令字段/授权注册表/_LIFECYCLE_REFS 不允许只改一半。
+        run: uv run python scripts/check_role_onboarding.py
       - name: Layering check (铁律 1：依赖方向 + 服务间直连 + 导入期循环)
         run: uv run python scripts/architecture_check.py
       - name: Merge readiness (静默覆盖缺陷 + 覆盖面防呆，闸门自身的负向测试见 tests/engineering)
@@ -375,3 +381,30 @@ jobs:
       # 参数能解析即可证明镜像侧可用（真正执行留给运维显式触发）。
       - name: Smoke test outbox maintenance CLI inside image
         run: docker run --rm ai-film-api:ci python -m workers.outbox_maintenance --help
+
+  # 供应链扫描（ADR-R49 §6）：阻断制。
+  # - 依赖清单从 uv.lock 导出运行时依赖；pip-audit 不读取 virtualenv 的临时包。
+  # - HIGH/CRITICAL 直接让 job 失败；不再 continue-on-error，否则「有漏洞但绿」
+  #   会成为长期基线。
+  # - 同步产出 CycloneDX SBOM 作为可归档物料，避免「扫了但没有清单」。
+  security-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+      - name: Export runtime requirements
+        run: uv export --format requirements-txt --no-hashes --no-dev > requirements.txt
+      - name: pip-audit (blocking)
+        run: uvx pip-audit -r requirements.txt
+      - name: Generate CycloneDX SBOM
+        run: uvx --from cyclonedx-bom cyclonedx-py requirements requirements.txt --of json -o sbom.json
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyclonedx-sbom
+          path: sbom.json
+          if-no-files-found: error

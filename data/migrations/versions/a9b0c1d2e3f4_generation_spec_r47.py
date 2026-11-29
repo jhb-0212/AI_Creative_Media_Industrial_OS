@@ -32,10 +32,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from packages.shared.db_grants import PRODUCTION_PLANNING, converge_statements
 from packages.shared.db_roles import domain_role
+from packages.shared.enums import NoLifecycleStatus
 from packages.shared.migration_identity import assert_role_present
 from packages.shared.rls import tenant_scope_predicate
 from packages.shared.status_constraint import status_check
-from services.project_planning.domain.enums import NoLifecycleStatus
 
 revision: str = "a9b0c1d2e3f4"
 down_revision: str | Sequence[str] | None = "f2b3c4d5e6a7"

@@ -163,18 +163,13 @@ def test_detects_cross_service_import(tmp_path: Path) -> None:
 
 
 def test_platform_capability_dependency_is_allowed(tmp_path: Path) -> None:
+    """登记的平台能力（当前唯一项：identity_access）必须放行，且不算陈旧。"""
     _write(
         tmp_path,
         "services/asset_service/api.py",
         "from services.identity_access.auth_dependency import require_role\n",
     )
     _write(tmp_path, "services/identity_access/auth_dependency.py", "require_role = None\n")
-    _write(
-        tmp_path,
-        "services/production_planning/worker.py",
-        "from services.project_planning.kernel import kernel\n",
-    )
-    _write(tmp_path, "services/project_planning/kernel.py", "kernel = None\n")
     imports = arch.collect_imports(tmp_path)
     assert arch.check_cross_service(imports) == []
     assert arch.check_stale_platform_dependencies(imports) == []

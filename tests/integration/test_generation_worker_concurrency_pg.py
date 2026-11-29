@@ -34,6 +34,7 @@ from packages.shared.database import (
     create_sessionmaker,
 )
 from packages.shared.outbox_writer import SqlAlchemyOutboxWriter
+from services.production_planning.domain.enums import GenerationTaskStatus
 from services.production_planning.repository.sqlalchemy_repos import (
     SqlAlchemyGenerationTaskRepository,
     SqlAlchemyProductionRouteRepository,
@@ -42,7 +43,6 @@ from services.production_planning.service.generation_service import GenerationSe
 from services.production_planning.service.production_route_service import (
     ProductionRouteService,
 )
-from services.project_planning.domain.enums import GenerationTaskStatus
 from tests.conftest import set_test_scope
 from tests.integration.planning_seed import seed_project
 

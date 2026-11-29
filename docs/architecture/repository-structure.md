@@ -1,12 +1,14 @@
 # AI 影视工业化生产平台 · 仓库目录设计（GitHub monorepo）
 
 > 仓库地址：https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS.git
-> 仓库名：AI_Creative_Media_Industrial_OS（当前为空仓库，待初始化）
+> 仓库名：AI_Creative_Media_Industrial_OS（已实现模块化单体，非空仓库；空壳目录见状态登记）
 > 权威基线：`docs/baseline/AI影视工业化生产平台V2.0.5.md`（AFS-ARCH-MASTER-V2.0.5；唯一副本，受冻结清单哈希校验）
 > 权威依据：第 1.4 六层架构 / 1.5 部署建议 / 1.6 技术基线 / 第 14 章工程目录与数据所有权 / 17.11 目录建议 / ADR-009
 > 设计原则：不屎山框架、不屎山代码、高并发/高流量/高标准、全程 AI 辅助开发
 
 ---
+
+> 空壳目录状态以 `docs/architecture/empty-directory-register.md` 为准；目录存在 ≠ 能力已实现。
 
 ## 1. 仓库形态决策
 
@@ -48,26 +50,26 @@ AI_Creative_Media_Industrial_OS/         # GitHub 仓库根（monorepo，与仓�
 │   ├── model-gateway/                  #   模型网关：Provider/ModelInvocation
 │   ├── identity-access/                #   鉴权：Principal/Role/CapabilityToken
 │   ├── budget-quota/                   #   预算/配额：CostLedger/Forecast
-│   ├── memory-learning/                #   记忆/学习：Memory/Canon Index（Phase 2+）
-│   └── observability/                  #   可观测：指标/追踪/告警聚合
+│   ├── memory-learning/                #   ROADMAP（空壳）：Memory/Canon Index（Phase 2+）
+│   └── observability/                  #   ROADMAP（空壳）：指标/追踪/告警聚合
 │
 ├── workers/                            # 异步执行层（独立进程，消费 Outbox 事件）
 │   ├── generation/                     #   图像/视频/音频生成（模型网关）
 │   ├── qc/                             #   自动检测与 QCReport
-│   ├── delivery/                       #   交付/DeliveryManifest
-│   └── notifications/                  #   飞书/邮件/站内通知
+│   ├── delivery/                       #   ROADMAP（空壳）：DeliveryManifest
+│   └── notifications/                  #   ROADMAP（空壳）：飞书/邮件/站内通知
 │
-├── agents/                             # Agent 运行时（Skills 契约执行）
-│   ├── runtime/                        #   Agent 执行运行时
-│   ├── planners/                       #   规划器
-│   └── evaluators/                     #   评估器
+├── agents/                             # ROADMAP（空壳，Phase 2 预留；见 TC-6）
+│   ├── runtime/                        #   ROADMAP（空壳）
+│   ├── planners/                       #   ROADMAP（空壳）
+│   └── evaluators/                     #   ROADMAP（空壳）
 │
 ├── adapters/                           # 外部适配层（只处理外部系统差异）
-│   ├── image_models/                   #   图像模型
-│   ├── video_models/                   #   视频模型
-│   ├── audio_models/                   #   音频模型
-│   ├── blocking/                       #   Blender/Three.js/UE 白模
-│   ├── external_tool/                  #   外部专业工具（剪映/Premiere/达芬奇）
+│   ├── image_models/                   #   ROADMAP（空壳）
+│   ├── video_models/                   #   ROADMAP（空壳）
+│   ├── audio_models/                   #   ROADMAP（空壳）
+│   ├── blocking/                       #   ROADMAP（空壳）：Blender/Three.js/UE 白模
+│   ├── external_tool/                  #   ROADMAP（空壳）：剪映/Premiere/达芬奇
 │   └── storage/                        #   S3 兼容对象存储
 │
 ├── contracts/                          # 契约层（Phase 0 冻结产物，单一事实源）
@@ -151,7 +153,7 @@ apps ──▶ services ──▶ (领域模型/仓储)
   新增顶层代码目录必须在规则表登记，否则闸门 R0 直接报红。
 - **apps 是薄层**：只做协议适配（HTTP 鉴权、请求校验、DTO 转换），业务逻辑全部下沉到 services。
 - **services 是内核**：每个模块拥有明确数据写权限（14.2 所有权矩阵），跨模块只经 API/命令 + Outbox 事件，禁止共享 ORM Model 直写他表。
-- **workers 消费事件**：通过 Outbox 模式保证事务一致性，消费者 Inbox 去重、幂等。
+- **workers 消费事件**：通过 Outbox 模式保证事务一致性；当前 2 个消费者家族在 handler 内做幂等（`enqueue_idempotently` + 唯一约束 + SAVEPOINT），**没有通用 Inbox 表**。消费者家族 ≥3 且重复幂等代码明显时再抽通用 Inbox。
 - **adapters 不写权威状态**：只处理外部系统差异，回传结果进入平台资产暂存与验证。
 - **contracts 是单一事实源**：代码从契约派生，CI 校验契约与实现一致（不重复维护两份）。
 
@@ -164,10 +166,10 @@ apps ──▶ services ──▶ (领域模型/仓储)
 | project-planning | Project/Episode/Scene/Shot/ShotRevision/ConstraintPack/Intent/ShotSpec | Project API、Intent API、ShotChanged Event |
 | blocking-service | PrevizVersion/CameraRig/ControlSignalAsset 元数据 | Previz API、ControlSignal Events |
 | creative-exploration | CreativeProposal/ExplorationRun/CreativeDecision/Pattern | Proposal API、Exploration Events |
-| orchestrator | WorkflowRun/Task/Dependency/GateInstance/Outbox | Command API、Task/Gate Events |
+| orchestrator | `PLANNED`：WorkflowRun/Task/Dependency；当前 `services/orchestrator` 为空壳。`GateInstance` **不建可变表**：由 qc-governance 对 `gate_decisions` 做只读投影（ADR-R48 §2） | Command API、Task Events（PLANNED） |
 | asset-service | Asset/AssetVersion/Manifest/Storage Metadata | Asset API、AssetVersionCreated Event |
-| model-gateway | Provider/ModelCapability/ModelInvocation/ProviderJob | Submit/Status API、Invocation Events |
-| qc-governance | QCReport/DetectorRegistry/Benchmark/QualityProfile/RightsCase/Override | Evaluate API、Gate Events |
+| model-gateway | `PLANNED`：Provider/ModelCapability/ModelInvocation/ProviderJob；当前只有 `adapters/model_gateway` 传输层，无服务层账本 | Submit/Status API、Invocation Events（PLANNED） |
+| qc-governance | QCReport/Benchmark/QualityProfile/RightsCase/Override；运行时检测器注册表在 `workers/qc/detectors.py`（`DEFAULT_DETECTORS`，报告按 name/version 记账） | Evaluate API、Gate Events |
 | memory-learning | Memory/Canon Index/MemoryVersion/Feedback | Memory Query/Write API |
 | budget-quota | CostLedger/Forecast/Capacity Snapshot/RCA/SLO | Forecast/RCA API、Operational Events |
 | identity-access | Principal/Role/Policy/CapabilityToken/EscalationRequest/Audit | Capability API、Audit API |
@@ -184,9 +186,9 @@ apps ──▶ services ──▶ (领域模型/仓储)
 | 主数据库 | PostgreSQL | data/migrations（独立 Schema） |
 | 文件存储 | S3 兼容对象存储 | adapters/storage |
 | 缓存/限流/短队列 | Redis | packages/shared + infra |
-| 持久化工作流 | Temporal | workers/ + services/orchestrator |
-| 异步事件 | RabbitMQ/NATS/Kafka（Outbox） | services/orchestrator/outbox |
-| 生成执行 | 自研兼容模型网关 + 模型 Adapter | adapters/ |
+| 持久化工作流 | Temporal（`PLANNED`，ADR-R44 明确不启服务；核心依赖已移 optional extra） | workers/ + services/orchestrator（未实现） |
+| 异步事件 | RabbitMQ/NATS/Kafka（`PLANNED`）；当前实现是 PostgreSQL Outbox | `packages/shared/outbox.py` + `workers/relay` + `services/outbox_ops` |
+| 生成执行 | 模型 Adapter（`adapters/model_gateway`）；服务层 ModelInvocation 账本待建 | adapters/ |
 | 可观测 | OpenTelemetry | packages/telemetry |
 
 ---
