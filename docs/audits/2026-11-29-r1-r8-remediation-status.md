@@ -2,9 +2,9 @@
 
 基线：`refactor/arch-audit-2026-11-29 @ 73e3b54`
 工作树：`D:\tmp\arch-push-20261129`
-整改提交：`d1ecc04`（主体）→ `35accdd`（CI 步骤归属与基线 lint）→ `c960098`（平台白名单用例与闸门登记）
+整改提交：`d1ecc04`（主体）→ `35accdd`（CI 步骤归属与基线 lint）→ `c960098`（平台白名单用例与闸门登记）→ `06629b8`（状态文档）→ `760b4dd`（Gate 准入投影/预算硬门禁/SCA 阻断 + ADR-R48 签署）→ `9764e6c`（Callable 导入来源）→ `7005d7b`（生成请求契约夹具改用可验证预算引用，最终 HEAD）
 远端：`refactor/arch-audit-2026-11-29`
-CI：`https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS/actions/runs/46263300649`，**6/6 job success**
+CI：`https://github.com/jhb-0212/AI_Creative_Media_Industrial_OS/actions/runs/46269480067`，**6/6 job success**
 （lint-and-test、contract-check、fresh-cluster-bootstrap、image-build、permission-negative-tests、security-scan）
 
 本文件对应审查报告 `docs/audits/2026-11-29-r1-r8-full-architecture-review.md` 的 24 项裁决。
@@ -28,7 +28,7 @@ UNPROVEN，不把“代码写了”当成“生产已证明”。
 | R5-04 | IMPROVE：QC 只有文件完整性，无语义质量检测 | 新增 `workers/qc/detectors.py` 检测器注册表：检测项名称/版本/实现分离，报告按 name 记版本，重复名装配期拒绝，单检测器异常转成 `passed=False`；默认注册 project_scope / sha256_format / content_verifiable | `test_qc_worker.py` 12 例 PASS，含“检测器异常不得让报告静默少一项”“重名拒绝”两例；语义质量检测仍缺席（见 §2） |
 | R5-01 | IMPROVE：Gate 只有决策记录 | **Owner 裁决（ADR-R48 §2）**：Gate 生命周期是「不可变决策上的只读投影」，不建可变 `GateInstance` 表。新增 `domain/gate_lifecycle.py`、`service/gate_readiness.py`、`contracts/gates/release_gates.yaml` 与 `GET /gate-decisions/readiness`；profile 必需 gate 任一缺失/被拒即 `BLOCKED`，`assert_release_ready()` 一次列出全部阻塞项 | 新增 `test_gate_readiness.py` 6 例 PASS（PENDING/最新决策/缺失/被拒/全通过/未知 profile/全阻塞项）；契约闸门 PASS |
 | R5-02 | IMPROVE：`budget_ref` 可伪造 | **Owner 裁决（ADR-R48 §3）**：生成 HTTP 受理必须验证 `shot-budget:<request_id>`：申请 APPROVED、项目/镜头一致、存在 RESERVE 流水；端口声明在 `packages/shared/budget_ports.py`，实现与查询在预算域，装配只在 `apps/api/wiring.py`；请求模型加格式约束；装配缺失 fail-closed | 新增 `test_generation_budget_gate.py` 7 例 PASS（格式/未批准/跨项目/无 RESERVE/合格/模型校验/装配键一致）；`architecture_check` R1/R2 0 违规 |
-| R6-05 | IMPROVE：SCA report-only | **Owner 裁决（ADR-R48 §8）**：`security-scan` 去掉 `continue-on-error`，pip-audit 阻断；新增 CycloneDX SBOM 生成并 `upload-artifact` 归档 | 本地 `pip-audit` 无已知漏洞；CI 待新提交跑 |
+| R6-05 | IMPROVE：SCA report-only | **Owner 裁决（ADR-R48 §8）**：`security-scan` 去掉 `continue-on-error`，pip-audit 阻断；新增 CycloneDX SBOM 生成并 `upload-artifact` 归档 | 本地 `pip-audit` 无已知漏洞；CI run 46269480067 中 pip-audit、SBOM 生成、SBOM 上传三步均 success |
 | R1-04 | UNPROVEN：空壳目录删/留未裁决 | **Owner 裁决（ADR-R48 §6）**：全部保留，不删除、不合并；`empty-directory-register.md` 写入裁决依据与 Phase 2 复核出口 | 文档可核对 |
 
 ## 2. 未证明 / 仍缺
@@ -83,6 +83,11 @@ GitHub Actions run 46263300649（push c960098）
   其中 lint-and-test 在真实 PostgreSQL 上完成：
     ruff → mypy(240 files) → bootstrap roles → alembic upgrade head →
     pytest tests → alembic check → migration downgrade/upgrade 往返
+
+GitHub Actions run 46269480067（push 7005d7b，R48 最终）
+  success：6/6（同上六个 job）
+  security-scan 逐步：pip-audit (blocking) success / Generate CycloneDX SBOM success /
+                     Upload SBOM success（SBOM 已归档，不再是 report-only）
 ```
 
 ## 4. 变更边界
