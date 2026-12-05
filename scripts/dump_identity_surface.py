@@ -17,6 +17,22 @@ AUTHZ-7 的解除路径要求「把角色 DDL 从迁移里搬走」，而搬动 
 * 不比 ``rolpassword``：口令哈希带随机盐，永远不相等；口令是否存在由
   ``identity_surface`` 的 ``password_present`` 布尔表达（有/无即可）。
 * 不比 ``pg_authid`` 里系统角色（``pg_*``）与 ``postgres`` 自身。
+
+月度分区的口径（2026-12 修订）
+------------------------------
+``outbox_events`` 一类表按 ``_yYYYYMM`` 逐月滚动建分区，全新集群只会建出「本月 +
+次月」两个。基线是 11 月拍的（``y202611``/``y202612``），12 月重建后是
+（``y202612``/``y202701``）——两次的分区**名称**本就不可比，但身份面要问的问题
+（每个分区是否同样受 RLS、是否同样只有列级 UPDATE、策略是否一致）是可比的。
+
+所以比对前把同一父表的月度子分区名折叠成 ``父表#month``，并按**多重集**而非
+集合比较：少建/多建一个分区仍然报错（数量变了），只是不再报月份名。折叠只发生
+在比较视图里，不改写快照、不改写库对象。
+
+折叠不能覆盖「边界错」：名字写 12 月、边界却覆盖 11 月，折叠后看不出来。因此
+快照额外采集 ``partition_bounds``（``pg_get_expr(relpartbound, oid)``），只用于
+活库自洽校验（名字月份 = 下界月份、上界 = 次月 1 日）。它**不进入层比对**，
+基线里没有这一段也不影响比对，不需要重生成基线。
 """
 
 from __future__ import annotations
@@ -24,8 +40,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import sys
+from collections import Counter
 from collections.abc import Iterable, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +71,15 @@ SECTIONS = (
     "function_acl",
     "policies",
 )
+
+# 月度子分区名：``<schema>.<parent>_y<YYYY><MM>``。只认 ``_y`` 前缀且月份合法，
+# 年份前后的其它数字后缀（版本表 ``foo_v2``、年度表 ``bar_y2026``）不受影响。
+_MONTH_PARTITION_RE = re.compile(
+    r"^(?P<schema>[^.]+)\.(?P<table>.+)_y(?P<year>\d{4})(?P<month>\d{2})$"
+)
+# ``pg_get_expr(relpartbound)`` 的两种形态之一：``FOR VALUES FROM ('..') TO ('..')``。
+# DEFAULT 分区返回 ``DEFAULT``，不参与边界校验。
+_BOUND_EXPR_RE = re.compile(r"FROM \('([^']+)'\) TO \('([^']+)'\)")
 
 
 def _or_public(role: str | None) -> str:
@@ -239,6 +267,20 @@ async def _policies(conn: asyncpg.Connection) -> list[list[Any]]:
     ]
 
 
+async def _partition_bounds(conn: asyncpg.Connection) -> list[list[Any]]:
+    """分区边界（仅分区子表）。不进层比对，只用于活库自洽校验，见文件头口径。"""
+    rows = await conn.fetch(
+        """
+        SELECT n.nspname || '.' || c.relname AS object,
+               pg_get_expr(c.relpartbound, c.oid) AS bound
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relispartition AND n.nspname NOT LIKE 'pg\\_%'
+        """
+    )
+    return [[row["object"], row["bound"]] for row in rows]
+
+
 async def dump(conn: asyncpg.Connection) -> dict[str, list[list[Any]]]:
     """拍平整个身份面；每层按字符串排序，保证两次快照可直接逐条比对。"""
     surface: dict[str, list[list[Any]]] = {
@@ -251,24 +293,154 @@ async def dump(conn: asyncpg.Connection) -> dict[str, list[list[Any]]]:
         "default_acl": await _default_acl(conn),
         "function_acl": await _function_acl(conn),
         "policies": await _policies(conn),
+        "partition_bounds": await _partition_bounds(conn),
     }
     for rows in surface.values():
         rows.sort(key=lambda row: json.dumps(row, ensure_ascii=False, default=str))
     return surface
 
 
-def diff(left: dict[str, list[list[Any]]], right: dict[str, list[list[Any]]]) -> list[str]:
-    """逐层逐条比，返回人类可读差异（空 = 一致）。"""
+def _relation_index(surface: dict[str, list[list[Any]]]) -> set[str]:
+    """快照里出现过的全部关系名（含 schema 前缀）。
+
+    父表是否「在本快照里存在」是判定月度子分区的唯一依据：只有父表也在场，
+    ``parent_yYYYYMM`` 才是它的子分区；否则只是一个恰好带数字后缀的普通表。
+    """
+    names: set[str] = set()
+    for row in surface.get("ownership") or []:
+        if len(row) >= 2 and row[0] == "relation":
+            names.add(str(row[1]))
+    for row in surface.get("relation_acl") or []:
+        if row:
+            names.add(str(row[0]))
+    for row in surface.get("policies") or []:
+        if len(row) >= 2:
+            names.add(f"{row[0]}.{row[1]}")
+    for row in surface.get("column_acl") or []:
+        if row:
+            relation, _, _column = str(row[0]).rpartition(".")
+            if relation:
+                names.add(relation)
+    return names
+
+
+def _month_partition_map(surface: dict[str, list[list[Any]]]) -> dict[str, str]:
+    """``{实际对象名: 折叠名}``；折叠名形如 ``outbox.outbox_events#month``。
+
+    两步：先认出月度子分区本身，再把**挂在分区上的派生对象**（索引 ``_pkey`` /
+    ``_aggregate_id_idx`` 等，名字只比分区多一个后缀）一并折到同一口径——
+    它们随分区逐月重建，名字同样会滚，但授权与属主必须逐条对上。
+    """
+    relations = _relation_index(surface)
+    partitions: dict[str, str] = {}
+    for name in relations:
+        match = _MONTH_PARTITION_RE.match(name)
+        if match is None:
+            continue
+        if not 1 <= int(match["month"]) <= 12:
+            continue
+        parent = f"{match['schema']}.{match['table']}"
+        if parent not in relations:
+            continue
+        partitions[name] = f"{parent}#month"
+    mapping = dict(partitions)
+    for name in relations:
+        if name in partitions:
+            continue
+        for partition, folded in partitions.items():
+            if name.startswith(f"{partition}_"):
+                mapping[name] = f"{folded}{name[len(partition):]}"
+                break
+    return mapping
+
+
+def _normalize_row(
+    section: str, row: list[Any], mapping: dict[str, str]
+) -> list[Any]:
+    """把一行里的月度分区名换成折叠名；其它层/其它对象原样返回。"""
+    if not mapping or not row:
+        return row
+    if section == "ownership":
+        if row[0] == "relation" and len(row) >= 2 and str(row[1]) in mapping:
+            return [row[0], mapping[str(row[1])], *row[2:]]
+    elif section == "relation_acl":
+        if str(row[0]) in mapping:
+            return [mapping[str(row[0])], *row[1:]]
+    elif section == "column_acl":
+        relation, separator, column = str(row[0]).rpartition(".")
+        if relation in mapping:
+            return [f"{mapping[relation]}{separator}{column}", *row[1:]]
+    elif section == "policies":
+        qualified = f"{row[0]}.{row[1]}" if len(row) >= 2 else ""
+        if qualified in mapping:
+            # 策略行的 schema 与表名分列，折叠名去掉 schema 前缀再放回表名列。
+            return [row[0], mapping[qualified].split(".", 1)[1], *row[2:]]
+    return row
+
+
+def _row_key(section: str, row: list[Any], mapping: dict[str, str]) -> str:
+    return json.dumps(
+        _normalize_row(section, row, mapping), ensure_ascii=False, default=str
+    )
+
+
+def _next_month(year: int, month: int) -> tuple[int, int]:
+    return (year + 1, 1) if month == 12 else (year, month + 1)
+
+
+def _partition_bound_problems(side: str, surface: dict[str, list[list[Any]]]) -> list[str]:
+    """活库自洽校验：月度分区的边界必须与它的名字对得上。
+
+    名字说 ``y202612``、边界却从 11 月起，这类错误折叠后看不出来，只能拿目录
+    里的 ``relpartbound`` 对。基线没有这一段时跳过（老快照仍然可比）。
+    """
     problems: list[str] = []
+    for row in surface.get("partition_bounds") or []:
+        if len(row) < 2:
+            continue
+        name, expression = str(row[0]), str(row[1])
+        match = _MONTH_PARTITION_RE.match(name)
+        if match is None:  # default 分区与非月度分区不适用
+            continue
+        parsed = _BOUND_EXPR_RE.search(expression)
+        if parsed is None:
+            problems.append(
+                f"partition_bounds {side}：{name} 的边界无法解析：{expression}"
+            )
+            continue
+        year, month = int(match["year"]), int(match["month"])
+        next_year, next_month = _next_month(year, month)
+        expected_lower = date(year, month, 1).isoformat()
+        expected_upper = date(next_year, next_month, 1).isoformat()
+        lower, upper = parsed.group(1)[:10], parsed.group(2)[:10]
+        if lower != expected_lower or upper != expected_upper:
+            problems.append(
+                f"partition_bounds {side}：{name} 的边界与其月份不符"
+                f"（期望 [{expected_lower}, {expected_upper})，实际 [{lower}, {upper})）"
+            )
+    return problems
+
+
+def diff(left: dict[str, list[list[Any]]], right: dict[str, list[list[Any]]]) -> list[str]:
+    """逐层逐条比，返回人类可读差异（空 = 一致）。
+
+    月度分区先折叠名称（见文件头口径），再按多重集比：数量变化仍然报错，
+    月份名滚动不再误报。``partition_bounds`` 不参与层比对，只做自洽校验。
+    """
+    problems: list[str] = []
+    left_mapping = _month_partition_map(left)
+    right_mapping = _month_partition_map(right)
     for section in SECTIONS:
         left_rows = left.get(section, [])
         right_rows = right.get(section, [])
-        left_set = {json.dumps(row, ensure_ascii=False, default=str) for row in left_rows}
-        right_set = {json.dumps(row, ensure_ascii=False, default=str) for row in right_rows}
-        for row in sorted(left_set - right_set):
-            problems.append(f"{section} 仅存在于左：{row}")
-        for row in sorted(right_set - left_set):
-            problems.append(f"{section} 仅存在于右：{row}")
+        left_set = Counter(_row_key(section, row, left_mapping) for row in left_rows)
+        right_set = Counter(_row_key(section, row, right_mapping) for row in right_rows)
+        for problem in sorted((left_set - right_set).elements()):
+            problems.append(f"{section} 仅存在于左：{problem}")
+        for problem in sorted((right_set - left_set).elements()):
+            problems.append(f"{section} 仅存在于右：{problem}")
+    problems.extend(_partition_bound_problems("左", left))
+    problems.extend(_partition_bound_problems("右", right))
     return problems
 
 
