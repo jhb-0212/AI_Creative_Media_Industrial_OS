@@ -20,3 +20,9 @@ contracts/** -text
 # （33,011 B → 33,877 B），冻结闸门按字节比对就报 `⑩ 内容已变更但清单未重签`；
 # 同一份提交在 Linux CI（LF）却是绿的——平台相关假红，最后会被当噪声忽略。
 docs/adr/adr_index.yaml -text
+
+# 审计交付包（docs/audits/packages/）：ZIP 与其校验清单同样按字节存取。
+# 理由与上文一致但更硬：Owner 的验收方式就是下载 ZIP 后核 SHA-256，
+# 一旦检出时被转成 CRLF，清单里的哈希立刻对不上，而正文本身没变——
+# 这种「包坏了」的假警报比真正的包损坏更难排查。
+docs/audits/packages/** -text

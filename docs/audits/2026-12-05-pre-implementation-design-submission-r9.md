@@ -1,6 +1,6 @@
 # 实施前设计包 r9 提交单
 
-> **交付内容**：设计包 **v1.8** + 裁决记录 **v2.1** + 提交单 r9（本文件）+ 只读补证 v1.0（未改），打包为 `2026-12-05-pre-implementation-design-r9.zip`；另同步合订本与速览（`docs/P1-WP-03-DESIGN-PACK-AND-RULINGS.md`、`docs/P1-WP-03-QUICK-REF.md`）。
+> **交付内容**（ZIP 路径：`docs/audits/packages/2026-12-05-pre-implementation-design-r9.zip`）：设计包 **v1.8** + 裁决记录 **v2.1** + 提交单 r9（本文件）+ 只读补证 v1.0（未改），打包为 `2026-12-05-pre-implementation-design-r9.zip`；另同步合订本与速览（`docs/P1-WP-03-DESIGN-PACK-AND-RULINGS.md`、`docs/P1-WP-03-QUICK-REF.md`）。
 > **本轮性质**：**只做文档修订**。按你第 12 批 §3K.6 的四项要求逐条处理，未重写全包，未推翻 v1.7 已修好的部分。
 > **边界**：未连接数据库、未执行迁移、未跑测试、未改任何代码 / 迁移 / 契约 / 授权矩阵 / Worker。
 > **授权**：D1 实施授权 **零**。V0～V20 **全部未执行**，本轮也未因此获得执行授权。
@@ -147,7 +147,18 @@ v1.7 写「单会话、单事务，无第二连接」，但协议本身是四个
 
 四件正文均 CRLF；`SHA256SUMS.txt` 用 LF，与前几包一致。**补证 v1.0 与 r8 逐字节相同**（`8906b451…` 自 r3 起未变），可作为「本轮未动补证」的独立旁证。
 
-**ZIP 说明**：`dist/` 在 `.gitignore` 内，ZIP 不入库。本轮提供 r9 ZIP 原件；r8 ZIP 你未取得，这一点我在 v2.1 修订记录里如实写了，**没有把「远端正文复审」记成「交付包验收」**。
+**ZIP 说明（第 12 批复审后更正）**：**ZIP 自本版起随仓库交付**，路径 `docs/audits/packages/2026-12-05-pre-implementation-design-r9.zip`；同目录 `SHA256SUMS.txt` 记录该 ZIP 自身的 SHA-256 与包内四件的对照值（该清单在 ZIP 之外，故不构成自指）。
+
+此前各版 ZIP 只落 `dist/`，而 `dist/` 在 `.gitignore` 第 8、83 行内、**从不入库**——这正是你第 11、12 两批「本轮没有取得 ZIP 原件」的直接原因：对话附件随会话失效，远端既下载不到 ZIP，也就无法验收包内 `SHA256SUMS.txt`。**这是我的交付缺陷，不是你的核验疏漏**；你把结论限定为「远端正文复审，不是 ZIP 完整性验收」是准确的。
+
+历史各版（r2～r8）不再补入（正文均已被后续版本取代），需要时可用 git 历史取源件重算：
+
+```
+git show 0c5e318:docs/audits/2026-12-05-p1-wp03-pre-implementation-design-pack.md > pack-v1.7.md
+git show 0c5e318:docs/audits/2026-12-05-owner-rulings.md > rulings-v2.0.md
+```
+
+（`0c5e318` 为 v1.7 / v2.0 的提交；r8 包内四件的哈希见该版提交单 §9。）
 
 ---
 
