@@ -30,6 +30,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -184,6 +185,10 @@ class GenerationSpecModel(Base, EntityMixin):
             "'video/mp4', 'video/webm')",
             name="ck_generation_specs_media_type",
         ),
+        CheckConstraint(
+            "spec_schema_version >= 1",
+            name="ck_generation_specs_spec_schema_version_positive",
+        ),
         status_check((s.value for s in NoLifecycleStatus), table="generation_specs"),
         {"schema": SCHEMA_NAME},
     )
@@ -208,6 +213,12 @@ class GenerationSpecModel(Base, EntityMixin):
     media_type: Mapped[str] = mapped_column(String(64), nullable=False)
     size: Mapped[str] = mapped_column(String(32), nullable=False)
     aspect_ratio: Mapped[str] = mapped_column(String(32), nullable=False)
+    # 内容结构版本：与信封 schema_version（全局 205）刻意分开。前者说明「这份
+    # 规格的字段怎么解释」，后者说明「信封列怎么解释」；合并成一个字段就会让
+    # Worker 用 205 去比内容版本，进而拒绝数据库里的每一份规格（ADR-R47 P0-1）。
+    spec_schema_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("1")
+    )
     spec_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     prompt_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
 

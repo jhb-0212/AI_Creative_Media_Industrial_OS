@@ -24,6 +24,31 @@
 
 ``prompt_sha256`` 只覆盖提示词正文（NFC 字节），不进身份域：它是与网关证据对账的
 独立列，允许在两份内容相同的规格之间相等，不参与「这是不是同一份规格」的判定。
+
+两种版本，两件事
+----------------
+``GenerationSpec`` 继承 ``Entity`` 信封，因此天然带着全局的 ``schema_version``
+（当前 205，所有聚合根共用的**信封**版本）。它描述的是「信封列怎么解释」，与
+「这份规格的业务字段怎么解释」无关。把内容结构版本塞进信封字段，会让同一个
+字段在不同聚合根上承载两种含义，任何一处比较都可能拿错口径——历史上 Worker
+正是拿 205 去比内容版本 1，于是库里的每一份规格都被判为「版本不支持」。
+
+因此本类另设 ``spec_schema_version``：**内容结构版本**，独立列、独立演进。
+它不进入 ``identity_payload`` 的键集合，而是作为哈希域前缀的一部分：
+
+    spec_sha256 = sha256("afs:generation-spec:v{spec_schema_version}" + LF + tenant + LF + canonical_bytes)
+
+前缀随版本变化，所以「同样内容、不同结构版本」是两份不同规格；而 v1 的前缀与
+历史实现逐字节相同（``afs:generation-spec:v1``），存量规格的摘要不会因为引入
+这个字段而失效。
+
+从持久化重建 ≠ 新建
+------------------
+``__post_init__`` 对新建规格重算摘要并以内容反推 id，这是「新建」该有的行为。
+但从数据库读回来的行带有**写入时算好的摘要**，那才是要拿来做篡改判定的基准；
+构造时重算并覆盖它，等于让后续的比对变成「刚算出来的值和自己比」，篡改检测
+退化成恒真。所以持久化重建走 ``rehydrate()``：保留原值，校验交给
+``verify_content_hashes()`` 单独执行。
 """
 
 from __future__ import annotations
@@ -48,10 +73,14 @@ from packages.shared.size_policy import (
 )
 
 DERIVATION_VERSION = "afs-derive-v1"
+#: 当前内容结构版本。新增/改义字段时递增，并同步扩容支持集与数据迁移。
 SPEC_SCHEMA_VERSION = 1
+#: Worker 执行时接受的内容结构版本集合。不在集合内一律 fail-closed，
+#: 不做「尽力解读」——按未知结构解释字段，等于执行一份自己都不认识的规格。
+SUPPORTED_SPEC_SCHEMA_VERSIONS: frozenset[int] = frozenset({SPEC_SCHEMA_VERSION})
 
 _ID_PREFIX = "gs1_"
-_DOMAIN_SEPARATOR = "afs:generation-spec:v1"
+_DOMAIN_SEPARATOR_TEMPLATE = "afs:generation-spec:v{version}"
 
 #: 媒体类型白名单。``application/octet-stream`` 被刻意排除：它是「不知道是什么」
 #: 的兜底值，允许它进规格等于允许一份说不清产物形态的任务通过准入。
@@ -85,16 +114,32 @@ def canonical_bytes(payload: dict[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
-def compute_spec_sha256(tenant_id: str, payload: dict[str, Any]) -> str:
-    """按固定域前缀 + 租户 + 规范字节计算规格摘要。"""
+def compute_spec_sha256(
+    tenant_id: str,
+    payload: dict[str, Any],
+    *,
+    spec_schema_version: int = SPEC_SCHEMA_VERSION,
+) -> str:
+    """按「内容版本前缀 + 租户 + 规范字节」计算规格摘要。
+
+    版本进前缀而不是进 ``payload``：前缀是身份域的一部分，改结构版本必须换
+    摘要；而 ``payload`` 的键集合是「哪些字段构成内容」的声明，混入元数据会让
+    「同内容不同版本」看起来像「不同内容」，破坏按内容比对的可读性。
+    """
+    separator = _DOMAIN_SEPARATOR_TEMPLATE.format(version=int(spec_schema_version))
     material = (
-        _DOMAIN_SEPARATOR.encode("utf-8")
+        separator.encode("utf-8")
         + b"\n"
         + str(tenant_id).encode("utf-8")
         + b"\n"
         + canonical_bytes(payload)
     )
     return hashlib.sha256(material).hexdigest()
+
+
+def prompt_sha256_for(prompt_text: str) -> str:
+    """提示词正文摘要（NFC 后的 UTF-8 字节）。"""
+    return hashlib.sha256(normalize_text(prompt_text).encode("utf-8")).hexdigest()
 
 
 def generation_spec_id_for(spec_sha256: str) -> str:
@@ -224,6 +269,8 @@ class GenerationSpec(Entity):
     media_type: str = ""
     size: str = ""
     aspect_ratio: str = ""
+    #: 内容结构版本（与信封 ``schema_version`` 无关，见模块文档）。
+    spec_schema_version: int = SPEC_SCHEMA_VERSION
     spec_sha256: str = ""
     prompt_sha256: str = ""
     status: NoLifecycleStatus = NoLifecycleStatus.NO_LIFECYCLE
@@ -303,20 +350,28 @@ class GenerationSpec(Entity):
                 ),
             )
         self.generation_parameters = normalize_parameters(self.generation_parameters)
-        self.prompt_sha256 = hashlib.sha256(self.prompt_text.encode("utf-8")).hexdigest()
-        payload = self.identity_payload()
-        self.spec_sha256 = compute_spec_sha256(str(self.tenant_id), payload)
-        expected_id = generation_spec_id_for(self.spec_sha256)
-        if not self.generation_spec_id:
-            self.generation_spec_id = expected_id
-        if self.generation_spec_id != expected_id:
+        if not isinstance(self.spec_schema_version, int) or self.spec_schema_version < 1:
             raise DomainError(
                 ErrorRegistry.VALIDATION_ERROR,
-                detail=(
-                    f"generation_spec_id 与内容摘要不一致：声明 {self.generation_spec_id}，"
-                    f"按内容应为 {expected_id}"
-                ),
+                detail=f"spec_schema_version 必须是 >=1 的整数，实际 {self.spec_schema_version!r}",
             )
+        if getattr(self, "_rehydrated", False):
+            # 持久化重建：摘要来自数据库，是篡改判定的基准，不能在这里被覆盖。
+            self._require_persisted_hashes()
+        else:
+            self.prompt_sha256 = prompt_sha256_for(self.prompt_text)
+            self.spec_sha256 = self.recompute_spec_sha256()
+            expected_id = generation_spec_id_for(self.spec_sha256)
+            if not self.generation_spec_id:
+                self.generation_spec_id = expected_id
+            if self.generation_spec_id != expected_id:
+                raise DomainError(
+                    ErrorRegistry.VALIDATION_ERROR,
+                    detail=(
+                        f"generation_spec_id 与内容摘要不一致：声明 {self.generation_spec_id}，"
+                        f"按内容应为 {expected_id}"
+                    ),
+                )
         if not self.entity_id:
             self.entity_id = self.generation_spec_id
         if self.entity_id != self.generation_spec_id:
@@ -324,6 +379,51 @@ class GenerationSpec(Entity):
                 ErrorRegistry.VALIDATION_ERROR,
                 detail="GenerationSpec 的身份单值：entity_id 必须等于 generation_spec_id",
             )
+
+    @classmethod
+    def rehydrate(cls, **fields: Any) -> GenerationSpec:
+        """从持久化行重建：保留数据库摘要，不重算、不以内容反推 id。
+
+        与直接构造的区别只在这里显式标出：``__post_init__`` 通过
+        ``_rehydrated`` 得知「这是一份已存在的事实」，于是跳过重算。
+        ``generation_spec_id`` / ``entity_id`` 的绑定等式仍然校验——那是身份
+        单值约束，不是内容推导。
+        """
+        obj = cls.__new__(cls)
+        object.__setattr__(obj, "_rehydrated", True)
+        obj.__init__(**fields)  # type: ignore[misc]
+        return obj
+
+    def _require_persisted_hashes(self) -> None:
+        for name in ("spec_sha256", "prompt_sha256"):
+            value = str(getattr(self, name) or "")
+            if not _SHA_RE.match(value):
+                raise DomainError(
+                    ErrorRegistry.VALIDATION_ERROR,
+                    detail=f"持久化规格缺少合法的 {name}，无法作为篡改判定基准",
+                )
+
+    def recompute_spec_sha256(self) -> str:
+        """按当前内容与内容版本重算身份域摘要（不写入对象）。"""
+        return compute_spec_sha256(
+            str(self.tenant_id),
+            self.identity_payload(),
+            spec_schema_version=self.spec_schema_version,
+        )
+
+    def verify_content_hashes(self) -> list[str]:
+        """重算两列摘要并与持久化值比对，返回不一致的列名（空列表=一致）。
+
+        两列必须各算各的：``spec_sha256`` 覆盖身份域（任一入域字段被改都会变），
+        ``prompt_sha256`` 覆盖正文。只比其中一列会漏掉另一类篡改——例如把正文
+        改掉却保留摘要列，若只比 prompt 就发现不了身份域里其余字段的改动。
+        """
+        mismatched: list[str] = []
+        if self.recompute_spec_sha256() != self.spec_sha256:
+            mismatched.append("spec_sha256")
+        if prompt_sha256_for(self.prompt_text) != self.prompt_sha256:
+            mismatched.append("prompt_sha256")
+        return mismatched
 
     def identity_payload(self) -> dict[str, Any]:
         return identity_payload(
@@ -450,6 +550,7 @@ __all__ = [
     "MEDIA_TYPES",
     "PARAMETER_KEYS",
     "SPEC_SCHEMA_VERSION",
+    "SUPPORTED_SPEC_SCHEMA_VERSIONS",
     "GenerationSpec",
     "ShotSpecFacts",
     "canonical_bytes",
@@ -459,4 +560,5 @@ __all__ = [
     "identity_payload",
     "normalize_parameters",
     "normalize_text",
+    "prompt_sha256_for",
 ]

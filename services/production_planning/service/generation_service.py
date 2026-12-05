@@ -75,9 +75,19 @@ def _provider_for_model(model_adapter_ref: str) -> str:
 
 
 class GenerationService:
-    def __init__(self, repository: Any, outbox_writer: Any) -> None:
+    def __init__(
+        self,
+        repository: Any,
+        outbox_writer: Any,
+        *,
+        allow_inline: bool = False,
+    ) -> None:
         self._repository = repository
         self._outbox_writer = outbox_writer
+        # 内联准入默认关闭：任何忘记传参的装配都得到 fail-closed 的行为。
+        # 把它做成构造期策略而不是调用期参数，是因为「谁能开这个口子」必须在
+        # 装配点决定一次，而不是散落在每个请求里各表一次态。
+        self._allow_inline = allow_inline
 
     async def request_generation(
         self,
@@ -153,6 +163,17 @@ class GenerationService:
         ref = (prompt_ref or "").strip()
         spec: GenerationSpec | None = None
         if ref:
+            # 先判准入再判形态：两个分支都发生在任何写入之前，但语义不同——
+            # 「这个部署根本不允许自报提示词」与「自报的形态不对」不能混成一句。
+            if not self._allow_inline:
+                raise DomainError(
+                    ErrorRegistry.VALIDATION_ERROR,
+                    detail=(
+                        f"inline-generation-disabled: prompt_ref={ref[:40]!r} 是调用方"
+                        "自报提示词，会绕过 ShotSpec→GenerationSpec 派生与冻结校验；"
+                        "生产任务必须省略 prompt_ref 由系统派生"
+                    ),
+                )
             if not ref.startswith("inline:"):
                 raise DomainError(
                     ErrorRegistry.VALIDATION_ERROR,
@@ -341,6 +362,10 @@ class GenerationService:
             return False
         stored: GenerationSpec | None = await self._repository.get_spec(spec.generation_spec_id)
         if stored is None:
+            return False
+        # 内容版本不同即不同规格：旧版本可能对同一字段有另一种解释，按「同输入」
+        # 复用会让任务执行一份自己没派生过的结构。
+        if stored.spec_schema_version != spec.spec_schema_version:
             return False
         return stored.identity_payload() == spec.identity_payload()
 

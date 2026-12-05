@@ -229,6 +229,7 @@ def _spec_to_orm(spec: GenerationSpec) -> GenerationSpecModel:
         media_type=spec.media_type,
         size=spec.size,
         aspect_ratio=spec.aspect_ratio,
+        spec_schema_version=spec.spec_schema_version,
         spec_sha256=spec.spec_sha256,
         prompt_sha256=spec.prompt_sha256,
     )
@@ -242,7 +243,7 @@ def _spec_to_domain(model: GenerationSpecModel) -> GenerationSpec:
             ErrorRegistry.INTERNAL_ERROR,
             detail=f"generation_specs 存量枚举非法: status={model.status!r}",
         ) from exc
-    return GenerationSpec(
+    return GenerationSpec.rehydrate(
         entity_id=model.entity_id,
         created_by=model.created_by,
         tenant_id=model.tenant_id,
@@ -270,6 +271,7 @@ def _spec_to_domain(model: GenerationSpecModel) -> GenerationSpec:
         media_type=model.media_type,
         size=model.size,
         aspect_ratio=model.aspect_ratio,
+        spec_schema_version=model.spec_schema_version,
         spec_sha256=model.spec_sha256,
         prompt_sha256=model.prompt_sha256,
         status=status,

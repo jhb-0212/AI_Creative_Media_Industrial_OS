@@ -124,7 +124,7 @@ async def test_generation_request_stays_requested() -> None:
     """
     repo = InMemoryRepository()
     outbox = InMemoryOutboxWriter()
-    service = GenerationService(repo, outbox)
+    service = GenerationService(repo, outbox, allow_inline=True)
     await repo.add(_route())  # C4：先有归属一致的 VERIFIED 路线
     task = await service.request_generation(
         project_id="proj-1",
@@ -155,7 +155,7 @@ async def test_generation_request_event_is_not_a_transition_fact() -> None:
     """
     repo = InMemoryRepository()
     outbox = InMemoryOutboxWriter()
-    service = GenerationService(repo, outbox)
+    service = GenerationService(repo, outbox, allow_inline=True)
     await repo.add(_route())  # C4：先有归属一致的 VERIFIED 路线
     task = await service.request_generation(
         project_id="proj-1",
@@ -211,7 +211,7 @@ async def test_task_freezes_route_quality_profile_at_creation() -> None:
         tenant_id=_TENANT,
         route_id="route-1",
     )
-    service = GenerationService(repo, outbox)
+    service = GenerationService(repo, outbox, allow_inline=True)
     task = await service.request_generation(
         project_id="proj-1",
         shot_id="shot-1",
@@ -263,7 +263,7 @@ async def test_task_rejects_route_from_another_project() -> None:
         tenant_id=_TENANT,
         route_id="route-1",
     )
-    service = GenerationService(repo, outbox)
+    service = GenerationService(repo, outbox, allow_inline=True)
     with pytest.raises(DomainError):
         await service.request_generation(
             project_id="proj-1",

@@ -113,7 +113,9 @@ async def _seed(admin_engine: AsyncEngine, prod_sm: object) -> dict[str, object]
             tenant_id=_TENANT,
             route_id=route_id,
         )
-        service = GenerationService(SqlAlchemyGenerationTaskRepository(session), outbox)
+        service = GenerationService(
+            SqlAlchemyGenerationTaskRepository(session), outbox, allow_inline=True
+        )
         task = await service.request_generation(
             project_id=project_id,
             shot_id="shot-1",

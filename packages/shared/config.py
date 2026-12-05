@@ -238,6 +238,25 @@ class Settings(BaseSettings):
     generation_default_media_type: str = "image/png"
     generation_default_size: str = ""
 
+    # 内联提示词准入（ADR-R47 §3 的生产准入闭合）。
+    # ``inline:<正文>`` 让调用方自带提示词，绕过 ShotSpec→GenerationSpec 派生，
+    # 也就绕过了冻结输入、规格摘要与「同一任务不同时刻生成不同内容」的防线。
+    # 它只服务 E2E / 本地联调，因此：
+    #   - 默认关闭（false），生产任务必须省略 prompt_ref 由系统派生；
+    #   - 显式开启也不足以在生产环境放行，见 ``inline_generation_allowed``。
+    # 开关必须显式：不按环境名自动推断，环境名写错时不能顺带把旁路打开。
+    allow_inline_generation: bool = False
+
+    @property
+    def inline_generation_allowed(self) -> bool:
+        """内联生成是否可用：显式开启 **且** 非生产环境。
+
+        生产硬关是第二道闸，而不是第一道的替代：``allow_inline_generation``
+        被误配成 true 时，生产环境仍然拒绝。反方向（生产环境写错成 "prod"）
+        不能靠这里兜住——那正是「开关必须显式」的原因，默认值必须是 false。
+        """
+        return bool(self.allow_inline_generation) and self.app_env != "production"
+
     # 身份治理（决策 4：RS256 JWT）
     # issuer / audience 严格校验，拒绝跨服务令牌；密钥来源默认从环境变量
     # 加载 PEM（生产应从密钥管理服务注入，见 services/identity_issuance）。
