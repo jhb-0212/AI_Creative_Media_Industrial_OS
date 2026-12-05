@@ -126,7 +126,7 @@ def _setup(
     lease_seconds: int = 60,
 ) -> tuple[GenerationWorker, FakeTaskRepository, GenerationService]:
     repo = FakeTaskRepository()
-    service = GenerationService(repo, InMemoryOutboxWriter())
+    service = GenerationService(repo, InMemoryOutboxWriter(), allow_inline=True)
     worker = GenerationWorker(
         scope=_scope_factory(repo, service),
         executor=executor,
@@ -273,7 +273,7 @@ async def test_t3_success_event_carries_product_refs_and_ownership() -> None:
 
     repo = FakeTaskRepository()
     outbox = InMemoryOutboxWriter()
-    service = GenerationService(repo, outbox)
+    service = GenerationService(repo, outbox, allow_inline=True)
     task = await _requested(service, repo)
     await service.claim(task_id=task.entity_id, worker_id="worker-1", lease_seconds=60)
     task = repo.snapshot()[task.entity_id]
@@ -367,7 +367,7 @@ async def test_lease_is_committed_before_executor_runs() -> None:
     仍是 REQUESTED，看不见任务已被持有。
     """
     repo = FakeTaskRepository()
-    service = GenerationService(repo, InMemoryOutboxWriter())
+    service = GenerationService(repo, InMemoryOutboxWriter(), allow_inline=True)
     commits_at_start: list[int] = []
 
     class ObservingExecutor:

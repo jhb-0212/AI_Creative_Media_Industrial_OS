@@ -74,17 +74,25 @@ def _get_budget_guard(
 
 
 
-def _service(session: AsyncSession) -> GenerationService:
+# 内联生成准入策略在 ``app.state`` 上的键（与 ``apps/api/wiring.py`` 同名常量
+# 保持一致；使用点不得 import apps，故写字面量）。未登记时按不允许处理。
+_INLINE_POLICY_STATE_KEY = "inline_generation_allowed"
+
+
+def _service(session: AsyncSession, *, allow_inline: bool = False) -> GenerationService:
     return GenerationService(
         SqlAlchemyGenerationTaskRepository(session),
         SqlAlchemyOutboxWriter(session),
+        allow_inline=allow_inline,
     )
 
 
 def _get_service(
+    request: Request,
     uow: UnitOfWork = Depends(get_production_planning_tenant_uow),
 ) -> GenerationService:
-    return _service(uow.session)
+    allow_inline = bool(getattr(request.app.state, _INLINE_POLICY_STATE_KEY, False))
+    return _service(uow.session, allow_inline=allow_inline)
 
 
 class RequestGenerationRequest(BaseModel):

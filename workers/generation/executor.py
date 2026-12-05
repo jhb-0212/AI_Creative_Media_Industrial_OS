@@ -231,11 +231,16 @@ class StorageBackedGenerationExecutor:
                 model = spec_input.model_id or self._default_model
                 media_type = spec_input.media_type
                 size = spec_input.size
+                # 冻结参数必须原样进请求：规格里写着 seed/steps，网关却没收到，
+                # 等于「冻结的输入」与「执行的输入」是两份不同的东西。
+                # 这里不补任何默认值——缺省由规格本身表达，不由执行期发明。
+                extra = dict(spec_input.generation_parameters)
             else:
                 prompt = await self._resolve_prompt(getattr(task, "prompt_ref", ""))
                 model = getattr(task, "model_adapter_ref", "") or self._default_model
                 media_type = self._media_type
                 size = self._size
+                extra = {}
         except PromptUnresolvableError as exc:
             logger.error("prompt unresolved for task %s: %s", task_id, exc)
             return _failed("prompt-unresolvable", str(exc))
@@ -249,6 +254,7 @@ class StorageBackedGenerationExecutor:
             model=model,
             media_type=media_type,
             size=size,
+            extra=extra,
         )
 
         try:

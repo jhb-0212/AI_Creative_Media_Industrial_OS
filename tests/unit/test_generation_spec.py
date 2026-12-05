@@ -229,6 +229,9 @@ async def test_executor_uses_frozen_spec_fields(tmp_path: Path) -> None:
     assert gateway.calls[0].media_type == "video/mp4"
     assert gateway.calls[0].size == "1280x720"
     assert gateway.calls[0].model == "vendor/spec-model"
+    # 冻结参数必须真的进请求：规格里写着 seed，网关收到的就必须有 seed。
+    # 只断言「规格对象里有参数」证明不了这条链路，参数可能停在字段上。
+    assert gateway.calls[0].extra == {"seed": 7}
 
 
 async def _resolve(task):
@@ -238,6 +241,7 @@ async def _resolve(task):
         size="1280x720",
         model_id="vendor/spec-model",
         provider="vendor",
+        generation_parameters={"seed": 7},
     )
 
 

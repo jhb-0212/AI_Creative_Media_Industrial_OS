@@ -119,6 +119,7 @@ async def _create_task(
         service = GenerationService(
             SqlAlchemyGenerationTaskRepository(session),
             outbox,
+            allow_inline=True,
         )
         task = await service.request_generation(
             project_id=project_id,

@@ -33,6 +33,8 @@ from services.production_planning.repository.generation_facts_lookup import (
 QC_REPORT_LOOKUP_FACTORY = "qc_report_lookup_factory"
 GENERATION_FACTS_LOOKUP_FACTORY = "generation_facts_lookup_factory"
 BUDGET_RESERVATION_GUARD_FACTORY = "budget_reservation_guard_factory"
+# 内联生成准入（ADR-R47 §3）：False = 只接受由 ShotSpec 派生的冻结规格。
+INLINE_GENERATION_ALLOWED = "inline_generation_allowed"
 
 
 def register_cross_domain_ports(app: FastAPI) -> None:
@@ -44,9 +46,21 @@ def register_cross_domain_ports(app: FastAPI) -> None:
     setattr(app.state, BUDGET_RESERVATION_GUARD_FACTORY, build_generation_budget_guard)
 
 
+def register_generation_policy(app: FastAPI, *, inline_generation_allowed: bool) -> None:
+    """登记生成准入策略（当前只有内联开关）。
+
+    策略在装配点决定一次：读取方（``generation_routes`` 的依赖函数）不自己读
+    环境，避免「部署配置说关、某个路由忘了看」这种分叉。缺省未登记时读取方
+    fail-closed（按不允许处理）。
+    """
+    setattr(app.state, INLINE_GENERATION_ALLOWED, bool(inline_generation_allowed))
+
+
 __all__ = [
     "BUDGET_RESERVATION_GUARD_FACTORY",
     "GENERATION_FACTS_LOOKUP_FACTORY",
+    "INLINE_GENERATION_ALLOWED",
     "QC_REPORT_LOOKUP_FACTORY",
     "register_cross_domain_ports",
+    "register_generation_policy",
 ]

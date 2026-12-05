@@ -54,7 +54,10 @@ app = FastAPI(
 setup_telemetry(app)
 
 # 挂载领域模块路由。
-from apps.api.wiring import register_cross_domain_ports  # noqa: E402
+from apps.api.wiring import (  # noqa: E402
+    register_cross_domain_ports,
+    register_generation_policy,
+)
 from services.asset_service.api.asset_routes import router as asset_router  # noqa: E402
 from services.budget_quota.api.budget_routes import ledger_router as budget_ledger_router  # noqa: E402
 from services.budget_quota.api.budget_routes import router as budget_router  # noqa: E402
@@ -108,6 +111,12 @@ app.include_router(outbox_ops_router)
 # 端口，本层把资产域的实现接上去——否则 QC 域只能去 import 资产域（违反 R2），
 # 或者把引用完整性降级成「qc_report_id 非空」。
 register_cross_domain_ports(app)
+
+# 生成准入策略：内联提示词只用于受控测试入口。生产（APP_ENV=production）恒关，
+# 即配置误开也不会放行；未登记时读取方按「不允许」处理（fail-closed）。
+register_generation_policy(
+    app, inline_generation_allowed=settings.inline_generation_allowed
+)
 
 
 # 探针与指标端点不参与限流：编排系统高频抓取，被限流会误判实例不可用。

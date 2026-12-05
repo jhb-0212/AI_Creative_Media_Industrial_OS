@@ -27,7 +27,7 @@ _TENANT = uuid4()
 def _service() -> tuple[GenerationService, InMemoryRepository, InMemoryOutboxWriter]:
     repo = InMemoryRepository()
     outbox = InMemoryOutboxWriter()
-    return GenerationService(repo, outbox), repo, outbox
+    return GenerationService(repo, outbox, allow_inline=True), repo, outbox
 
 
 async def _seed_route(repo: InMemoryRepository) -> None:
