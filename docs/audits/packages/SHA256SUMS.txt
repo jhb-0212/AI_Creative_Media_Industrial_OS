@@ -1,6 +1,6 @@
-# r9 交付包校验清单（本文件在 ZIP 之外，故可记录 ZIP 自身哈希，不构成自指）
+# 审计交付包校验清单（本文件在 ZIP 之外，可记录 ZIP 自身哈希，不构成自指）
+# 在本文档目录执行 sha256sum -c SHA256SUMS.txt 即可核验两版 ZIP 原件。
+# 包内四件的哈希在各自 ZIP 内的 SHA256SUMS.txt 中，解包后核验。
+# 正文源件哈希见对应提交单 §9（r9 / r10）。
 f342904cdeb799ddc6ed7ad172f9274d6f07ed5b25baa9fc08d2500143625e10 *2026-12-05-pre-implementation-design-r9.zip
-78c9784cbf3113e1a27b143e29be3dcbf5b5f53e8e890924136d99493e4b6988 *2026-12-05-owner-rulings.md
-7cf7544a27d45da947003fc223f81916b502f8bafc9b8bf19c22b9e4febb32f0 *2026-12-05-p1-wp03-pre-implementation-design-pack.md
-8906b4510089cc8e30548225735985a1f5ca3b5c5469c3a99afe99945b0483b1 *2026-12-05-p1-wp03-readonly-supplement-migration-and-scope.md
-b815afe42714853d7db63fdcf91428cd563dc39129735c8436b529d7fed994ad *2026-12-05-pre-implementation-design-submission-r9.md
+ccfe826008a1bb42d9cd9b4e7fdefed35ce4875c448dd6d8c9153fe5a2a9480c *2026-12-05-pre-implementation-design-r10.zip
