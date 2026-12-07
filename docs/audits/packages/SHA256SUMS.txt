@@ -1,7 +1,8 @@
 # 审计交付包校验清单（本文件在 ZIP 之外，可记录 ZIP 自身哈希，不构成自指）
-# 在本文档目录执行 sha256sum -c SHA256SUMS.txt 即可核验三版 ZIP 原件。
+# 在本文档目录执行 sha256sum -c SHA256SUMS.txt 即可核验四版 ZIP 原件。
 # 包内四件的哈希在各自 ZIP 内的 SHA256SUMS.txt 中，解包后核验。
-# 正文源件哈希见对应提交单 §6（r9 / r10 / r11）。
+# 正文源件哈希见对应提交单 §6（r9 / r10 / r11 / r12）。
 f342904cdeb799ddc6ed7ad172f9274d6f07ed5b25baa9fc08d2500143625e10 *2026-12-05-pre-implementation-design-r9.zip
 ccfe826008a1bb42d9cd9b4e7fdefed35ce4875c448dd6d8c9153fe5a2a9480c *2026-12-05-pre-implementation-design-r10.zip
 bc13e2ed4113645f4700d5b15edfc1fbb082982dee04963c2c0424158aa1bd6a *2026-12-05-pre-implementation-design-r11.zip
+d207729ab2d94ff57b644cfc086494e8c53d29284441dedb6806c659bd8664de *2026-12-05-pre-implementation-design-r12.zip
