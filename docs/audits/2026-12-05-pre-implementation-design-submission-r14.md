@@ -96,7 +96,7 @@ r13 的残差⑤ 靠 A-E6「A 会话执行过的全部语句」排除「事务�
 | 层 | 依据 | 取证 |
 |---|---|---|
 | **E5-① 权限层**（最强，与函数体无关） | `session_replication_role` 是 **`superuser` 上下文**的 GUC；V0 已要求 A 是 `rolsuper = false`、`rolbypassrls = false` 的业务角色 ⇒ 任何 `prosecdef = false` 的函数都**改不动它** | A 会话查 `pg_roles`；PG 15+ 再查 `pg_parameter_acl` 确认未对该角色授予参数级 `SET` |
-| **E5-② 定义层** | 枚举 `shot_revisions` 上全部用户定义 `BEFORE ROW` 触发器（`tgtype` 位掩码 + `ORDER BY tgname`，后者就是执行次序），再对每个函数及其**静态调用链**取 `pg_get_functiondef`，要求 `prosecdef = false` 且全文不含 `set_config` / `session_replication_role` / `SET LOCAL` / `ALTER ROLE|DATABASE|SYSTEM` / 动态 `EXECUTE` | catalog 只读查询（查询已写进正文） |
+| **E5-② 定义层** | 枚举 `shot_revisions` 上全部用户定义 `BEFORE ROW` 触发器（`tgtype` 位掩码 + `ORDER BY tgname`，后者就是执行次序），再对每个函数及其**静态调用链**取 `pg_get_functiondef`，要求 `prosecdef = false` 且全文不含 `set_config` / `session_replication_role` / `SET LOCAL` / `ALTER ROLE` / `ALTER DATABASE` / `ALTER SYSTEM` / 动态 `EXECUTE` | catalog 只读查询（查询已写进正文） |
 | **E5-③ 运行时层** | **A-E7 改为语句前后各取一次**：两次相同 ⇒ 事务内数值没变；两次不同 ⇒ 直接判无效 | `SHOW session_replication_role` ×2 |
 
 **三级强度不同，报告须分别落纸，不得合成一句「已排除」。** 动态 SQL（`EXECUTE format(...)`）**静态不可判定**，必须显式列为残余——**不得声称已排除**。
